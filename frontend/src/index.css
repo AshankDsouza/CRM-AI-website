@@ -1,0 +1,60 @@
+:root {
+  --bg: #f5f6fa;
+  --card: #ffffff;
+  --text: #1c1e26;
+  --muted: #6b7080;
+  --border: #dfe2ea;
+  --primary: #4f46e5;
+  --primary-hover: #4338ca;
+  --danger-bg: #fdecec;
+  --danger: #b42318;
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; }
+h1 { font-size: 1.5rem; margin: 0 0 0.25rem; }
+.muted { color: var(--muted); }
+.center-screen { min-height: 100vh; display: grid; place-items: center; color: var(--muted); }
+
+.brand { font-weight: 800; letter-spacing: 0.08em; color: var(--primary); }
+
+/* Auth */
+.auth-shell { min-height: 100vh; display: grid; place-items: center; padding: 1.5rem; }
+.auth-card {
+  width: 100%; max-width: 400px; background: var(--card);
+  border: 1px solid var(--border); border-radius: 12px; padding: 2rem;
+  box-shadow: 0 8px 24px rgba(20, 20, 50, 0.06);
+}
+.auth-card .brand { margin-bottom: 1.25rem; }
+.auth-card .muted { margin: 0 0 1.5rem; }
+form { display: flex; flex-direction: column; gap: 1rem; }
+label { display: flex; flex-direction: column; gap: 0.35rem; font-size: 0.875rem; font-weight: 600; }
+input {
+  font: inherit; font-weight: 400; padding: 0.65rem 0.75rem;
+  border: 1px solid var(--border); border-radius: 8px; background: #fff;
+}
+input:focus { outline: 2px solid var(--primary); outline-offset: -1px; border-color: transparent; }
+
+button {
+  font: inherit; font-weight: 600; padding: 0.7rem 1rem; border: none; border-radius: 8px;
+  background: var(--primary); color: #fff; cursor: pointer;
+}
+button:hover:not(:disabled) { background: var(--primary-hover); }
+button:disabled { opacity: 0.6; cursor: default; }
+button.secondary { background: transparent; color: var(--text); border: 1px solid var(--border); padding: 0.45rem 0.8rem; }
+button.secondary:hover { background: var(--bg); }
+
+.error { background: var(--danger-bg); color: var(--danger); padding: 0.6rem 0.75rem; border-radius: 8px; font-size: 0.875rem; }
+.switch { text-align: center; font-size: 0.875rem; color: var(--muted); margin: 1.5rem 0 0; }
+.switch a { color: var(--primary); font-weight: 600; text-decoration: none; }
+
+/* App */
+.topbar {
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 0.9rem 1.5rem; background: var(--card); border-bottom: 1px solid var(--border);
+}
+.topbar-right { display: flex; align-items: center; gap: 1rem; font-size: 0.875rem; }
+.content { padding: 2rem 1.5rem; max-width: 1100px; margin: 0 auto; }
