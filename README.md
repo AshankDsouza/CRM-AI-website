@@ -2,7 +2,31 @@
 
 React (Vite) frontend + FastAPI backend + SQLite.
 
-## Backend
+## Run with Docker (recommended)
+
+```bash
+cp .env.example .env   # optional: set SECRET_KEY etc.
+docker compose up -d --build
+```
+
+Open http://localhost:8080 and sign in as `alice.white@crm.com` / `test@123`.
+
+- `frontend`: nginx serves the built React app and proxies `/api` to the backend.
+- `backend`: FastAPI on port 8000 (internal only). Demo users are seeded on startup
+  while `SEED_DEMO_USERS=true`.
+- SQLite lives in the `sqlite-data` volume at `/data/crm.db`, so it survives restarts.
+
+Useful commands:
+
+```bash
+docker compose logs -f backend                               # follow API logs
+docker compose down                                          # stop (keeps data)
+docker compose down -v                                       # stop and DELETE the database
+```
+
+## Run locally (without Docker)
+
+### Backend
 
 ```bash
 cd backend
@@ -22,7 +46,7 @@ API docs: http://localhost:8000/docs. The SQLite DB (`crm.db`) is created on fir
 
 Tests: `.venv/bin/pip install pytest httpx && .venv/bin/python -m pytest`
 
-### Auth endpoints
+#### Auth endpoints
 
 | Method | Path               | Body                               |
 |--------|--------------------|------------------------------------|
@@ -30,7 +54,7 @@ Tests: `.venv/bin/pip install pytest httpx && .venv/bin/python -m pytest`
 | POST   | `/api/auth/login`  | `{ email, password }`              |
 | GET    | `/api/auth/me`     | `Authorization: Bearer <token>`    |
 
-## Frontend
+### Frontend
 
 ```bash
 cd frontend
