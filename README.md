@@ -77,7 +77,7 @@ Tests: `.venv/bin/pip install pytest httpx && .venv/bin/python -m pytest`
 
 A claim is identified by **account_id + claim_number** (the same claim number can exist under different accounts).
 Sample data is in `data/`. Import **claims first**, then payments and activities (they attach to existing
-claims; rows for unknown claims are skipped and reported). Use the **Import data** card on the Home page and
+claims; rows for unknown claims are skipped and reported). Use the **Import data** card on the Claims page and
 pick the file type. When importing claims, the backend:
 
 - accepts dates as `YYYY-MM-DD` or `MM/DD/YYYY`, and amounts like `$27,118.42`

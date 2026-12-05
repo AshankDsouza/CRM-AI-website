@@ -214,3 +214,15 @@ button.secondary:hover { background: var(--bg); }
 .summary-strip dd { margin: 0; font-size: 1.15rem; font-weight: 700; font-variant-numeric: tabular-nums; }
 .summary-strip dd .muted { font-size: 0.8rem; font-weight: 400; }
 .claims-table tfoot td { font-weight: 700; border-top: 2px solid var(--border); border-bottom: none; }
+
+/* Collapsible card: disclosure chevron + title */
+.disclosure {
+  display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.15rem 0.35rem 0.15rem 0.1rem; margin-left: -0.1rem;
+  background: none; border: none; border-radius: 6px; color: var(--text); font: inherit; font-weight: inherit; cursor: pointer;
+}
+.disclosure:hover:not(:disabled) { background: var(--bg); }
+.disclosure:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+.disclosure-icon { flex-shrink: 0; color: var(--muted); transition: transform 0.15s ease; }
+.disclosure[aria-expanded='true'] .disclosure-icon { transform: rotate(90deg); }
+@media (prefers-reduced-motion: reduce) { .disclosure-icon { transition: none; } }
+.card.is-collapsed .card-header { margin-bottom: 0; }

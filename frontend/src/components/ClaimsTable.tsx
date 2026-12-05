@@ -30,7 +30,7 @@ export default function ClaimsTable({ claims, loading, error, statusFilter, onSt
 
   const emptyMessage =
     statusFilter === ALL_STATUSES
-      ? 'No claims yet. Upload a CSV from the Home page to get started.'
+      ? 'No claims yet. Import a claims CSV above to get started.'
       : `No claims with status "${statusFilter}".`
 
   return (
