@@ -69,6 +69,11 @@ Tests: `.venv/bin/pip install pytest httpx && .venv/bin/python -m pytest`
 | PATCH | `/api/activities/{id}` | Correct an activity. Only the analyst who logged it can; imported entries are read-only. |
 | PUT | `/api/payments/import` | Upload payments CSV (`data/payments.csv`). Payments are matched by `reference`. |
 | PUT | `/api/activities/import` | Upload activities CSV (`data/activities.csv`). Re-uploading the same file adds nothing. |
+| GET | `/api/payments` | Payments with claim/hospital/payer context, newest first. Filters: `start`, `end`, `account_id`, `payer`. |
+| GET | `/api/payments/summary` | Dashboard figures for the same filters: range total, this month (`as_of`), last month, over time (weekly ≤ 92 days, else monthly), by hospital, by payer. |
+| GET | `/api/payments/filter-options` | Hospitals and payers for the dashboard filters. |
+| GET | `/api/accounts` | Hospitals. |
+| PUT | `/api/accounts/import` | Upload hospitals CSV (`data/accounts.csv`), upserted by `account_id`. |
 
 A claim is identified by **account_id + claim_number** (the same claim number can exist under different accounts).
 Sample data is in `data/`. Import **claims first**, then payments and activities (they attach to existing

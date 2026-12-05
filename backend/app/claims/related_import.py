@@ -230,3 +230,51 @@ def import_activities_csv(db: Session, text: str) -> ImportResult:
 
     return ImportResult(total_rows=len(rows), created=created, updated=0, unchanged=unchanged,
                         skipped=skipped, duplicates_merged=merged, issues=issues.sorted())
+
+
+# --- accounts (hospitals) ------------------------------------------------------------------
+
+ACCOUNT_COLUMNS = ("account_id", "hospital_name", "city", "state")
+
+
+def import_accounts_csv(db: Session, text: str) -> ImportResult:
+    """Upsert hospitals by account_id."""
+    from ..models import Account  # local import keeps the module header focused on claims data
+
+    rows = read_csv_rows(text, ACCOUNT_COLUMNS)
+    if not rows:
+        raise CsvFormatError("The file has no data rows")
+    issues = _Issues()
+    latest: dict[str, tuple[int, str, str | None, str | None]] = {}
+    skipped = merged = 0
+
+    for line, row in rows:
+        acct = normalize_account_id(row["account_id"])
+        name = " ".join(row["hospital_name"].split())
+        city = " ".join(row["city"].split()) or None
+        state = "".join(row["state"].split()).upper() or None
+        errors = [m for ok, m in ((acct, "account_id is required"), (name, "hospital_name is required")) if not ok]
+        if errors:
+            skipped += 1
+            for msg in errors:
+                issues.error(line, acct or None, msg)
+            continue
+        if acct in latest:
+            merged += 1
+            issues.warning(line, acct, f"account_id also on line {latest[acct][0]}; using this line")
+        latest[acct] = (line, name, city, state)
+
+    created = updated = unchanged = 0
+    for acct, (_, name, city, state) in latest.items():
+        existing = db.get(Account, acct)
+        if existing is None:
+            db.add(Account(account_id=acct, hospital_name=name, city=city, state=state))
+            created += 1
+        elif (existing.hospital_name, existing.city, existing.state) == (name, city, state):
+            unchanged += 1
+        else:
+            existing.hospital_name, existing.city, existing.state = name, city, state
+            updated += 1
+    db.flush()
+    return ImportResult(total_rows=len(rows), created=created, updated=updated, unchanged=unchanged,
+                        skipped=skipped, duplicates_merged=merged, issues=issues.sorted())

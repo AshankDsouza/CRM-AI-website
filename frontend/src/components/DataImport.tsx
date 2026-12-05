@@ -1,9 +1,10 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { importActivitiesCsv, importClaimsCsv, importPaymentsCsv } from '../api/claims.ts'
+import { importAccountsCsv } from '../api/payments.ts'
 import type { ImportResult } from '../types/claims.ts'
 
-type ImportKind = 'claims' | 'payments' | 'activities'
+type ImportKind = 'accounts' | 'claims' | 'payments' | 'activities'
 
 interface ImportKindConfig {
   label: string
@@ -12,6 +13,11 @@ interface ImportKindConfig {
 }
 
 const IMPORT_KINDS: Record<ImportKind, ImportKindConfig> = {
+  accounts: {
+    label: 'Hospitals (accounts)',
+    description: 'Each row is a hospital (account_id, hospital_name, city, state); existing ones are updated.',
+    upload: importAccountsCsv,
+  },
   claims: {
     label: 'Claims',
     description: 'Each row creates a new claim, or updates it if the account + claim number already exists.',
@@ -29,7 +35,7 @@ const IMPORT_KINDS: Record<ImportKind, ImportKindConfig> = {
   },
 }
 
-const KIND_ORDER: readonly ImportKind[] = ['claims', 'payments', 'activities']
+const KIND_ORDER: readonly ImportKind[] = ['claims', 'payments', 'activities', 'accounts']
 
 function isImportKind(value: string): value is ImportKind {
   return (KIND_ORDER as readonly string[]).includes(value)

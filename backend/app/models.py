@@ -80,3 +80,14 @@ class Activity(Base):
         DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
     )
     edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class Account(Base):
+    """A hospital (client account). Claims reference it by account_id."""
+
+    __tablename__ = "accounts"
+
+    account_id: Mapped[str] = mapped_column(String(32), primary_key=True)
+    hospital_name: Mapped[str] = mapped_column(String(255))
+    city: Mapped[str | None] = mapped_column(String(128))
+    state: Mapped[str | None] = mapped_column(String(32))

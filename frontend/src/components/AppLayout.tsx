@@ -10,6 +10,7 @@ interface NavItem {
 const NAV_ITEMS: readonly NavItem[] = [
   { to: '/', label: 'Home', end: true },
   { to: '/claims', label: 'Claims', end: false },
+  { to: '/payments', label: 'Payments', end: false },
 ]
 
 /** Shell for every signed-in page: top bar, horizontal navbar, then the page content. */

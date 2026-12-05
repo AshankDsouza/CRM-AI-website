@@ -1,0 +1,62 @@
+import type { IsoDate } from './claims.ts'
+
+export interface PaymentRow {
+  id: number
+  payment_date: IsoDate
+  amount: number
+  reference: string
+  claim_id: number
+  claim_number: string
+  account_id: string
+  hospital_name: string | null
+  payer_name: string | null
+}
+
+export interface Total {
+  total: number
+  count: number
+}
+
+export interface PeriodTotal extends Total {
+  start: IsoDate
+  end: IsoDate
+}
+
+export interface HospitalTotal extends Total {
+  account_id: string
+  hospital_name: string | null
+}
+
+export interface PayerTotal extends Total {
+  payer_name: string | null
+}
+
+export interface PaymentsSummary {
+  start: IsoDate | null
+  end: IsoDate | null
+  range: Total
+  this_month: PeriodTotal
+  last_month: PeriodTotal
+  granularity: 'week' | 'month'
+  over_time: PeriodTotal[]
+  by_hospital: HospitalTotal[]
+  by_payer: PayerTotal[]
+}
+
+export interface HospitalOption {
+  account_id: string
+  hospital_name: string | null
+}
+
+export interface PaymentFilterOptions {
+  hospitals: HospitalOption[]
+  payers: string[]
+}
+
+/** Resolved filters sent to the API. Empty string = not filtered. */
+export interface PaymentQuery {
+  start: IsoDate | null
+  end: IsoDate | null
+  accountId: string
+  payer: string
+}
