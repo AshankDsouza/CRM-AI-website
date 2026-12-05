@@ -1,7 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
-import ProtectedRoute from './auth/ProtectedRoute.jsx'
-import AuthPage from './pages/AuthPage.jsx'
-import Dashboard from './pages/Dashboard.jsx'
+import ProtectedRoute from './auth/ProtectedRoute.tsx'
+import AuthPage from './pages/AuthPage.tsx'
+import Dashboard from './pages/Dashboard.tsx'
 
 export default function App() {
   return (

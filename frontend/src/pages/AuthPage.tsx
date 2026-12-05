@@ -1,23 +1,50 @@
-import { useState } from 'react'
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
-import { useAuth } from '../auth/useAuth.js'
+import { useState, type ChangeEvent, type FormEvent } from 'react'
+import { Link, Navigate, useLocation, useNavigate, type Location } from 'react-router-dom'
+import { useAuth } from '../auth/useAuth.ts'
 
-export default function AuthPage({ mode }) {
+export type AuthMode = 'login' | 'signup'
+
+interface AuthPageProps {
+  mode: AuthMode
+}
+
+interface AuthFormState {
+  full_name: string
+  email: string
+  password: string
+  confirm: string
+}
+
+interface RedirectState {
+  from?: Location
+}
+
+const EMPTY_FORM: AuthFormState = { full_name: '', email: '', password: '', confirm: '' }
+
+function isRedirectState(value: unknown): value is RedirectState {
+  return typeof value === 'object' && value !== null && 'from' in value
+}
+
+export default function AuthPage({ mode }: AuthPageProps) {
   const isSignup = mode === 'signup'
   const { user, login, signup } = useAuth()
   const navigate = useNavigate()
   const location = useLocation()
-  const redirectTo = location.state?.from?.pathname || '/'
+  const state: unknown = location.state
+  const redirectTo = isRedirectState(state) && state.from ? state.from.pathname : '/'
 
-  const [form, setForm] = useState({ full_name: '', email: '', password: '', confirm: '' })
-  const [error, setError] = useState('')
-  const [submitting, setSubmitting] = useState(false)
+  const [form, setForm] = useState<AuthFormState>(EMPTY_FORM)
+  const [error, setError] = useState<string>('')
+  const [submitting, setSubmitting] = useState<boolean>(false)
 
   if (user) return <Navigate to={redirectTo} replace />
 
-  const update = (e) => setForm({ ...form, [e.target.name]: e.target.value })
+  const update = (e: ChangeEvent<HTMLInputElement>): void => {
+    const { name, value } = e.target
+    setForm((prev) => ({ ...prev, [name]: value }))
+  }
 
-  async function handleSubmit(e) {
+  async function handleSubmit(e: FormEvent<HTMLFormElement>): Promise<void> {
     e.preventDefault()
     setError('')
     if (isSignup && form.password !== form.confirm) {
@@ -28,9 +55,9 @@ export default function AuthPage({ mode }) {
     try {
       if (isSignup) await signup(form.full_name, form.email, form.password)
       else await login(form.email, form.password)
-      navigate(redirectTo, { replace: true })
-    } catch (err) {
-      setError(err.message)
+      void navigate(redirectTo, { replace: true })
+    } catch (err: unknown) {
+      setError(err instanceof Error ? err.message : 'Something went wrong')
     } finally {
       setSubmitting(false)
     }
@@ -45,7 +72,7 @@ export default function AuthPage({ mode }) {
           {isSignup ? 'Start managing your customers in minutes.' : 'Sign in to continue to your workspace.'}
         </p>
 
-        <form onSubmit={handleSubmit} noValidate={false}>
+        <form onSubmit={(e) => void handleSubmit(e)}>
           {isSignup && (
             <label>
               Full name
@@ -64,7 +91,7 @@ export default function AuthPage({ mode }) {
               value={form.password}
               onChange={update}
               required
-              minLength={isSignup ? 8 : undefined}
+              {...(isSignup ? { minLength: 8 } : {})}
               autoComplete={isSignup ? 'new-password' : 'current-password'}
             />
           </label>
