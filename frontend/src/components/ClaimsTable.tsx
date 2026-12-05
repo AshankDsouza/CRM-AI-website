@@ -1,22 +1,14 @@
 import type { ChangeEvent } from 'react'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import {
   ALL_STATUSES,
   CLAIM_STATUSES,
   parseStatusFilter,
   type Claim,
-  type ClaimStatus,
   type StatusFilter,
 } from '../types/claims.ts'
-
-const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-
-const STATUS_CLASS: Record<ClaimStatus, string> = {
-  New: 'status-new',
-  'In Review': 'status-review',
-  Appealed: 'status-appealed',
-  Paid: 'status-paid',
-  'Denied - Final': 'status-denied',
-}
+import { formatMoney } from '../utils/format.ts'
+import StatusBadge from './StatusBadge.tsx'
 
 interface ClaimsTableProps {
   claims: Claim[]
@@ -27,6 +19,11 @@ interface ClaimsTableProps {
 }
 
 export default function ClaimsTable({ claims, loading, error, statusFilter, onStatusFilterChange }: ClaimsTableProps) {
+  const navigate = useNavigate()
+  const location = useLocation()
+  // Remember the list's filter so "Back to claims" on the detail page returns to it.
+  const linkState = { listSearch: location.search }
+
   function handleFilterChange(e: ChangeEvent<HTMLSelectElement>): void {
     onStatusFilterChange(parseStatusFilter(e.target.value))
   }
@@ -88,18 +85,26 @@ export default function ClaimsTable({ claims, loading, error, statusFilter, onSt
             </thead>
             <tbody>
               {claims.map((c) => (
-                <tr key={c.id}>
+                <tr
+                  key={c.id}
+                  className="clickable"
+                  onClick={() => void navigate(`/claims/${c.id}`, { state: linkState })}
+                >
                   <td>{c.account_id}</td>
-                  <td className="mono">{c.claim_number}</td>
+                  <td className="mono">
+                    <Link to={`/claims/${c.id}`} state={linkState} onClick={(e) => e.stopPropagation()}>
+                      {c.claim_number}
+                    </Link>
+                  </td>
                   <td>{c.patient_ref}</td>
                   <td>{c.payer_name ?? <span className="muted">—</span>}</td>
                   <td>{c.date_of_service}</td>
                   <td className="sorted-col">{c.denial_date ?? <span className="muted">—</span>}</td>
-                  <td className="num">{money.format(c.billed_amount)}</td>
-                  <td className="num">{money.format(c.expected_amount)}</td>
+                  <td className="num">{formatMoney(c.billed_amount)}</td>
+                  <td className="num">{formatMoney(c.expected_amount)}</td>
                   <td>{c.denial_reason ?? <span className="muted">—</span>}</td>
                   <td>
-                    <span className={`badge ${STATUS_CLASS[c.status]}`}>{c.status}</span>
+                    <StatusBadge status={c.status} />
                   </td>
                   <td>{c.next_follow_up ?? <span className="muted">—</span>}</td>
                 </tr>

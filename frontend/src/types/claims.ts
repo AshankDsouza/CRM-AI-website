@@ -54,3 +54,37 @@ export function parseStatusFilter(value: string | null): StatusFilter {
   if (value !== null && isClaimStatus(value)) return value
   return DEFAULT_STATUS_FILTER
 }
+
+export interface Payment {
+  id: number
+  claim_id: number
+  payment_date: IsoDate
+  amount: number
+  reference: string
+}
+
+export const ACTIVITY_TYPES = ['Call', 'Email', 'Chat', 'Note'] as const
+export type ActivityType = (typeof ACTIVITY_TYPES)[number]
+
+export function isActivityType(value: string): value is ActivityType {
+  return (ACTIVITY_TYPES as readonly string[]).includes(value)
+}
+
+export interface Activity {
+  id: number
+  claim_id: number
+  activity_date: IsoDate
+  type: ActivityType
+  author: string
+  note: string
+  created_at: IsoDateTime
+  edited_at: IsoDateTime | null
+  /** True if the current user logged this entry and may correct it. */
+  editable: boolean
+}
+
+export interface ActivityInput {
+  type: ActivityType
+  activity_date: IsoDate
+  note: string
+}

@@ -1,9 +1,9 @@
 from datetime import date, datetime
 from decimal import Decimal
 from enum import Enum
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, field_validator
 
 
 class ClaimStatus(str, Enum):
@@ -25,6 +25,16 @@ def _clean(value: object) -> object:
         value = " ".join(value.split())
         return value or None
     return value
+
+
+def _match_enum(enum_cls: type[Enum], v: object) -> object:
+    """Case/whitespace-insensitive match of a string to an Enum value; anything else is passed through."""
+    if isinstance(v, str):
+        wanted = " ".join(v.split()).casefold()
+        for member in enum_cls:
+            if str(member.value).casefold() == wanted:
+                return member
+    return v
 
 
 class ClaimIn(BaseModel):
@@ -56,12 +66,7 @@ class ClaimIn(BaseModel):
     @field_validator("status", mode="before")
     @classmethod
     def status_case_insensitive(cls, v: object) -> object:
-        if isinstance(v, str):
-            wanted = " ".join(v.split()).casefold()
-            for s in ClaimStatus:
-                if s.value.casefold() == wanted:
-                    return s
-        return v
+        return _match_enum(ClaimStatus, v)
 
 
 class ClaimOut(BaseModel):
@@ -97,3 +102,75 @@ class ImportResult(BaseModel):
     skipped: int
     duplicates_merged: int
     issues: list[ImportIssue]
+
+
+class ClaimStatusUpdate(BaseModel):
+    status: ClaimStatus
+
+    @field_validator("status", mode="before")
+    @classmethod
+    def status_case_insensitive(cls, v: object) -> object:
+        return _match_enum(ClaimStatus, v)
+
+
+# --- payments ------------------------------------------------------------------------------
+
+class PaymentOut(BaseModel):
+    id: int
+    claim_id: int
+    payment_date: date
+    amount: float
+    reference: str
+
+
+# --- activities ----------------------------------------------------------------------------
+
+class ActivityType(str, Enum):
+    CALL = "Call"
+    EMAIL = "Email"
+    CHAT = "Chat"
+    NOTE = "Note"
+
+
+NOTE_MAX = 5000
+
+
+def _strip_note(v: object) -> object:
+    return v.strip() if isinstance(v, str) else v
+
+
+def _not_future(v: date) -> date:
+    if v > date.today():
+        raise ValueError("activity_date cannot be in the future")
+    return v
+
+
+ActivityTypeIn = Annotated[ActivityType, BeforeValidator(lambda v: _match_enum(ActivityType, v))]
+ActivityNote = Annotated[str, BeforeValidator(_strip_note), Field(min_length=1, max_length=NOTE_MAX)]
+ActivityDate = Annotated[date, AfterValidator(_not_future)]
+
+
+class ActivityCreate(BaseModel):
+    type: ActivityTypeIn
+    activity_date: ActivityDate | None = Field(default=None, description="Defaults to today")
+    note: ActivityNote
+
+
+class ActivityUpdate(BaseModel):
+    """Correct an entry. Only the fields sent are changed."""
+
+    type: ActivityTypeIn | None = None
+    activity_date: ActivityDate | None = None
+    note: ActivityNote | None = None
+
+
+class ActivityOut(BaseModel):
+    id: int
+    claim_id: int
+    activity_date: date
+    type: ActivityType
+    author: str
+    note: str
+    created_at: datetime
+    edited_at: datetime | None
+    editable: bool = Field(description="True if the current user wrote this entry and may correct it")

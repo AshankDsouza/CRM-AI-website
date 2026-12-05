@@ -152,20 +152,27 @@ def _parse_row(line: int, row: dict[str, str]) -> ParsedRow:
     return parsed
 
 
-def parse_claims_csv(text: str) -> list[ParsedRow]:
+def read_csv_rows(text: str, required: tuple[str, ...]) -> list[tuple[int, dict[str, str]]]:
+    """Parse CSV text into (line_number, row) pairs with lower-cased headers.
+
+    Raises CsvFormatError if the file is empty or a required column is missing. Blank lines are skipped.
+    """
     reader = csv.DictReader(io.StringIO(text))
     if reader.fieldnames is None:
         raise CsvFormatError("The file is empty")
     headers = [h.strip().lower() for h in reader.fieldnames]
-    missing = [c for c in REQUIRED_COLUMNS if c not in headers]
+    missing = [c for c in required if c not in headers]
     if missing:
         raise CsvFormatError(f"Missing required column(s): {', '.join(missing)}")
     reader.fieldnames = headers
 
-    rows: list[ParsedRow] = []
+    rows: list[tuple[int, dict[str, str]]] = []
     for raw in reader:
         if not any((v or "").strip() for v in raw.values() if isinstance(v, str)):
-            continue  # skip blank lines
-        clean = {k: (raw.get(k) or "") for k in REQUIRED_COLUMNS}
-        rows.append(_parse_row(reader.line_num, clean))
+            continue
+        rows.append((reader.line_num, {k: (raw.get(k) or "") for k in required}))
     return rows
+
+
+def parse_claims_csv(text: str) -> list[ParsedRow]:
+    return [_parse_row(line, row) for line, row in read_csv_rows(text, REQUIRED_COLUMNS)]

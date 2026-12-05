@@ -2,6 +2,7 @@ import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './auth/ProtectedRoute.tsx'
 import AppLayout from './components/AppLayout.tsx'
 import AuthPage from './pages/AuthPage.tsx'
+import ClaimDetailPage from './pages/ClaimDetailPage.tsx'
 import ClaimsPage from './pages/ClaimsPage.tsx'
 import HomePage from './pages/HomePage.tsx'
 
@@ -19,6 +20,7 @@ export default function App() {
       >
         <Route index element={<HomePage />} />
         <Route path="claims" element={<ClaimsPage />} />
+        <Route path="claims/:claimId" element={<ClaimDetailPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

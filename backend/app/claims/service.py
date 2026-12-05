@@ -5,9 +5,9 @@ from typing import Literal
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from ..models import Claim
+from ..models import Activity, Claim, Payment, User
 from .normalize import ParsedRow
-from .schemas import ClaimIn, ClaimOut, ImportIssue, ImportResult
+from .schemas import ActivityOut, ActivityType, ClaimIn, ClaimOut, ImportIssue, ImportResult, PaymentOut
 
 UpsertOutcome = Literal["created", "updated", "unchanged"]
 
@@ -33,6 +33,19 @@ def to_out(c: Claim) -> ClaimOut:
         next_follow_up=c.next_follow_up,
         created_at=c.created_at,
         updated_at=c.updated_at,
+    )
+
+
+def payment_out(p: Payment) -> PaymentOut:
+    return PaymentOut(id=p.id, claim_id=p.claim_id, payment_date=p.payment_date,
+                      amount=p.amount_cents / 100, reference=p.reference)
+
+
+def activity_out(a: Activity, viewer: User) -> ActivityOut:
+    return ActivityOut(
+        id=a.id, claim_id=a.claim_id, activity_date=a.activity_date, type=ActivityType(a.type),
+        author=a.author, note=a.note, created_at=a.created_at, edited_at=a.edited_at,
+        editable=a.user_id is not None and a.user_id == viewer.id,
     )
 
 

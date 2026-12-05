@@ -1,5 +1,5 @@
 import { useAuth } from '../auth/useAuth.ts'
-import ClaimsImport from '../components/ClaimsImport.tsx'
+import DataImport from '../components/DataImport.tsx'
 
 export default function HomePage() {
   const { user } = useAuth()
@@ -9,7 +9,7 @@ export default function HomePage() {
   return (
     <>
       <h1>Hello, {firstName} 👋</h1>
-      <ClaimsImport />
+      <DataImport />
     </>
   )
 }

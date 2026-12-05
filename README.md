@@ -60,10 +60,20 @@ Tests: `.venv/bin/pip install pytest httpx && .venv/bin/python -m pytest`
 |--------|------|--------------|
 | PUT | `/api/claims/{account_id}/{claim_number}` | Create or update one claim (JSON body). `201` created, `200` updated. |
 | PUT | `/api/claims/import` | Upload a CSV (`multipart/form-data`, field `file`, max 5 MB). Each row is created or updated. |
-| GET | `/api/claims` | List claims (`limit`, `offset`). |
+| GET | `/api/claims` | List claims, oldest `denial_date` first. Filter with `?status=New` (repeatable). |
+| GET | `/api/claims/{id}` | One claim. |
+| PATCH | `/api/claims/{id}/status` | Change a claim's status: `{ "status": "Appealed" }`. |
+| GET | `/api/claims/{id}/payments` | Payments for the claim, most recent first. |
+| GET | `/api/claims/{id}/activities` | Activities for the claim, most recent first. |
+| POST | `/api/claims/{id}/activities` | Log work: `{ "type": "Call"\|"Email"\|"Chat"\|"Note", "activity_date"?, "note" }`. Author = current user. |
+| PATCH | `/api/activities/{id}` | Correct an activity. Only the analyst who logged it can; imported entries are read-only. |
+| PUT | `/api/payments/import` | Upload payments CSV (`data/payments.csv`). Payments are matched by `reference`. |
+| PUT | `/api/activities/import` | Upload activities CSV (`data/activities.csv`). Re-uploading the same file adds nothing. |
 
 A claim is identified by **account_id + claim_number** (the same claim number can exist under different accounts).
-Sample data: `data/claims.csv`. When importing, the backend:
+Sample data is in `data/`. Import **claims first**, then payments and activities (they attach to existing
+claims; rows for unknown claims are skipped and reported). Use the **Import data** card on the Home page and
+pick the file type. When importing claims, the backend:
 
 - accepts dates as `YYYY-MM-DD` or `MM/DD/YYYY`, and amounts like `$27,118.42`
 - normalises claim numbers (`  001895285` = `1895285`, `437517a` = `437517A`)

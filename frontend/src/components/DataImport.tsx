@@ -1,7 +1,39 @@
 import { useRef, useState, type ChangeEvent } from 'react'
 import { Link } from 'react-router-dom'
-import { importClaimsCsv } from '../api/claims.ts'
+import { importActivitiesCsv, importClaimsCsv, importPaymentsCsv } from '../api/claims.ts'
 import type { ImportResult } from '../types/claims.ts'
+
+type ImportKind = 'claims' | 'payments' | 'activities'
+
+interface ImportKindConfig {
+  label: string
+  description: string
+  upload: (file: File) => Promise<ImportResult>
+}
+
+const IMPORT_KINDS: Record<ImportKind, ImportKindConfig> = {
+  claims: {
+    label: 'Claims',
+    description: 'Each row creates a new claim, or updates it if the account + claim number already exists.',
+    upload: importClaimsCsv,
+  },
+  payments: {
+    label: 'Payments',
+    description: 'Each row is a payment against an existing claim, identified by its reference. Import claims first.',
+    upload: importPaymentsCsv,
+  },
+  activities: {
+    label: 'Activities',
+    description: 'Calls, emails, chats and notes against existing claims. Re-importing the same file adds nothing new.',
+    upload: importActivitiesCsv,
+  },
+}
+
+const KIND_ORDER: readonly ImportKind[] = ['claims', 'payments', 'activities']
+
+function isImportKind(value: string): value is ImportKind {
+  return (KIND_ORDER as readonly string[]).includes(value)
+}
 
 const MAX_BYTES = 5 * 1024 * 1024
 
@@ -23,8 +55,10 @@ function validateFile(file: File): string | null {
  * Two-step import: choosing a file only selects it (no network call).
  * The API is called only when the user clicks Submit.
  */
-export default function ClaimsImport() {
+export default function DataImport() {
   const inputRef = useRef<HTMLInputElement>(null)
+  const [kind, setKind] = useState<ImportKind>('claims')
+  const [submittedKind, setSubmittedKind] = useState<ImportKind>('claims')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [submitting, setSubmitting] = useState<boolean>(false)
   const [submittedName, setSubmittedName] = useState<string>('')
@@ -58,8 +92,9 @@ export default function ClaimsImport() {
     setError('')
     setResult(null)
     try {
-      const res = await importClaimsCsv(selectedFile)
+      const res = await IMPORT_KINDS[kind].upload(selectedFile)
       setSubmittedName(selectedFile.name)
+      setSubmittedKind(kind)
       setResult(res)
       setSelectedFile(null)
     } catch (err: unknown) {
@@ -77,12 +112,26 @@ export default function ClaimsImport() {
     <section className="card">
       <div className="card-header">
         <div>
-          <h2>Import claims</h2>
-          <p className="muted">
-            Choose a CSV, then click Submit. Each row creates a new claim, or updates it if the account + claim
-            number already exists.
-          </p>
+          <h2>Import data</h2>
+          <p className="muted">Choose a file type and a CSV, then click Submit. {IMPORT_KINDS[kind].description}</p>
         </div>
+        <label className="filter">
+          File type
+          <select
+            value={kind}
+            disabled={submitting}
+            onChange={(e) => {
+              if (isImportKind(e.target.value)) setKind(e.target.value)
+              setResult(null)
+            }}
+          >
+            {KIND_ORDER.map((k) => (
+              <option key={k} value={k}>
+                {IMPORT_KINDS[k].label}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
 
       <input ref={inputRef} type="file" accept=".csv,text/csv" hidden onChange={handleSelect} />
@@ -136,7 +185,8 @@ export default function ClaimsImport() {
       {result && (
         <div className="import-result" aria-live="polite">
           <p>
-            <strong>{submittedName}</strong>: {result.total_rows} rows processed.{' '}
+            <strong>{submittedName}</strong> ({IMPORT_KINDS[submittedKind].label.toLowerCase()}):{' '}
+            {result.total_rows} rows processed.{' '}
             <Link to="/claims">View claims →</Link>
           </p>
           <ul className="stats">

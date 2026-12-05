@@ -1,15 +1,25 @@
+from datetime import date, datetime, timezone
+
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, status
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..claims.normalize import CsvFormatError, normalize_account_id, normalize_claim_number, parse_claims_csv
-from ..claims.schemas import ClaimIn, ClaimOut, ClaimStatus, ImportResult
-from ..claims.service import import_rows, to_out, upsert_claim
+from ..claims.schemas import (
+    ActivityCreate,
+    ActivityOut,
+    ClaimIn,
+    ClaimOut,
+    ClaimStatus,
+    ClaimStatusUpdate,
+    ImportResult,
+    PaymentOut,
+)
+from ..claims.service import activity_out, import_rows, payment_out, to_out, upsert_claim
 from ..database import get_db
-from ..models import Claim
+from ..models import Activity, Claim, Payment, User
 from ..security import get_current_user
-
-MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+from ..uploads import read_csv_upload
 
 router = APIRouter(prefix="/api/claims", tags=["claims"], dependencies=[Depends(get_current_user)])
 
@@ -36,13 +46,7 @@ def list_claims(
 @router.put("/import", response_model=ImportResult)
 async def import_claims_csv(file: UploadFile, db: Session = Depends(get_db)):
     """Upload a CSV; every valid row is created or updated (idempotent: re-uploading changes nothing)."""
-    raw = await file.read(MAX_UPLOAD_BYTES + 1)
-    if len(raw) > MAX_UPLOAD_BYTES:
-        raise HTTPException(status.HTTP_413_CONTENT_TOO_LARGE, "File is larger than 5 MB")
-    try:
-        text = raw.decode("utf-8-sig")
-    except UnicodeDecodeError:
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, "File must be UTF-8 encoded CSV") from None
+    text = await read_csv_upload(file)
     try:
         rows = parse_claims_csv(text)
     except CsvFormatError as e:
@@ -76,3 +80,71 @@ def put_claim(
     db.refresh(claim)
     response.status_code = status.HTTP_201_CREATED if outcome == "created" else status.HTTP_200_OK
     return to_out(claim)
+
+
+# --- single claim: detail, status, payments, activities ----------------------------------
+
+def _get_claim_or_404(db: Session, claim_id: int) -> Claim:
+    claim = db.get(Claim, claim_id)
+    if claim is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Claim not found")
+    return claim
+
+
+@router.get("/{claim_id}", response_model=ClaimOut)
+def get_claim(claim_id: int, db: Session = Depends(get_db)):
+    return to_out(_get_claim_or_404(db, claim_id))
+
+
+@router.patch("/{claim_id}/status", response_model=ClaimOut)
+def update_claim_status(claim_id: int, data: ClaimStatusUpdate, db: Session = Depends(get_db)):
+    claim = _get_claim_or_404(db, claim_id)
+    if claim.status != data.status.value:
+        claim.status = data.status.value
+        claim.updated_at = datetime.now(timezone.utc)
+        db.commit()
+        db.refresh(claim)
+    return to_out(claim)
+
+
+@router.get("/{claim_id}/payments", response_model=list[PaymentOut])
+def list_claim_payments(claim_id: int, db: Session = Depends(get_db)):
+    """Most recent payment first."""
+    _get_claim_or_404(db, claim_id)
+    payments = db.scalars(
+        select(Payment).where(Payment.claim_id == claim_id).order_by(Payment.payment_date.desc(), Payment.id.desc())
+    )
+    return [payment_out(p) for p in payments]
+
+
+@router.get("/{claim_id}/activities", response_model=list[ActivityOut])
+def list_claim_activities(
+    claim_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    """Most recent activity first."""
+    _get_claim_or_404(db, claim_id)
+    activities = db.scalars(
+        select(Activity)
+        .where(Activity.claim_id == claim_id)
+        .order_by(Activity.activity_date.desc(), Activity.id.desc())
+    )
+    return [activity_out(a, user) for a in activities]
+
+
+@router.post("/{claim_id}/activities", response_model=ActivityOut, status_code=status.HTTP_201_CREATED)
+def log_activity(
+    claim_id: int, data: ActivityCreate, db: Session = Depends(get_db), user: User = Depends(get_current_user)
+):
+    _get_claim_or_404(db, claim_id)
+    activity = Activity(
+        claim_id=claim_id,
+        activity_date=data.activity_date or date.today(),
+        type=data.type.value,
+        author=user.full_name,
+        user_id=user.id,
+        note=data.note,
+    )
+    db.add(activity)
+    db.commit()
+    db.refresh(activity)
+    return activity_out(activity, user)

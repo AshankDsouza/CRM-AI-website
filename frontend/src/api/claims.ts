@@ -1,4 +1,4 @@
-import type { Claim, ClaimStatus, ImportResult } from '../types/claims.ts'
+import type { Activity, ActivityInput, Claim, ClaimStatus, ImportResult, Payment } from '../types/claims.ts'
 import { api } from './client.ts'
 
 /** Claims in priority order (oldest denial_date first). Omit `status` for all statuses. */
@@ -10,7 +10,43 @@ export function listClaims(status?: ClaimStatus): Promise<Claim[]> {
 }
 
 export function importClaimsCsv(file: File): Promise<ImportResult> {
+  return uploadCsv('/claims/import', file)
+}
+
+function uploadCsv(path: string, file: File): Promise<ImportResult> {
   const form = new FormData()
   form.append('file', file)
-  return api<ImportResult>('/claims/import', { method: 'PUT', body: form })
+  return api<ImportResult>(path, { method: 'PUT', body: form })
+}
+
+export function importPaymentsCsv(file: File): Promise<ImportResult> {
+  return uploadCsv('/payments/import', file)
+}
+
+export function importActivitiesCsv(file: File): Promise<ImportResult> {
+  return uploadCsv('/activities/import', file)
+}
+
+export function getClaim(claimId: number): Promise<Claim> {
+  return api<Claim>(`/claims/${claimId}`)
+}
+
+export function updateClaimStatus(claimId: number, status: ClaimStatus): Promise<Claim> {
+  return api<Claim>(`/claims/${claimId}/status`, { method: 'PATCH', body: { status } })
+}
+
+export function listClaimPayments(claimId: number): Promise<Payment[]> {
+  return api<Payment[]>(`/claims/${claimId}/payments`)
+}
+
+export function listClaimActivities(claimId: number): Promise<Activity[]> {
+  return api<Activity[]>(`/claims/${claimId}/activities`)
+}
+
+export function logActivity(claimId: number, input: ActivityInput): Promise<Activity> {
+  return api<Activity>(`/claims/${claimId}/activities`, { method: 'POST', body: input })
+}
+
+export function correctActivity(activityId: number, input: ActivityInput): Promise<Activity> {
+  return api<Activity>(`/activities/${activityId}`, { method: 'PATCH', body: input })
 }
