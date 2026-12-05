@@ -46,12 +46,16 @@ function errorMessage(data: unknown, status: number): string {
 }
 
 export async function api<T>(path: string, { method = 'GET', body }: RequestOptions = {}): Promise<T> {
-  const headers: Record<string, string> = { 'Content-Type': 'application/json' }
+  const isForm = body instanceof FormData
+  const headers: Record<string, string> = {}
+  // For FormData the browser sets multipart Content-Type (with boundary) itself.
+  if (!isForm) headers['Content-Type'] = 'application/json'
   const token = tokenStore.get()
   if (token) headers.Authorization = `Bearer ${token}`
 
   const init: RequestInit = { method, headers }
-  if (body !== undefined) init.body = JSON.stringify(body)
+  if (isForm) init.body = body
+  else if (body !== undefined) init.body = JSON.stringify(body)
 
   const res = await fetch(`/api${path}`, init)
   const data: unknown = await res.json().catch(() => null)

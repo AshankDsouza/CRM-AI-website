@@ -58,3 +58,66 @@ button.secondary:hover { background: var(--bg); }
 }
 .topbar-right { display: flex; align-items: center; gap: 1rem; font-size: 0.875rem; }
 .content { padding: 2rem 1.5rem; max-width: 1100px; margin: 0 auto; }
+
+/* Cards */
+.content > h1 { margin-bottom: 1.5rem; }
+.card {
+  background: var(--card); border: 1px solid var(--border); border-radius: 12px;
+  padding: 1.25rem 1.5rem; margin-bottom: 1.5rem;
+}
+.card h2 { font-size: 1.1rem; margin: 0 0 0.25rem; }
+.card-header { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; margin-bottom: 1rem; }
+.card-header p { margin: 0; font-size: 0.875rem; }
+.card-header button { white-space: nowrap; }
+
+/* Import result */
+.import-result p { margin: 0 0 0.75rem; font-size: 0.9rem; }
+.stats { list-style: none; padding: 0; margin: 0 0 1rem; display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.stat {
+  display: flex; flex-direction: column; min-width: 100px; padding: 0.6rem 0.9rem;
+  border: 1px solid var(--border); border-radius: 8px; font-size: 0.8rem; color: var(--muted);
+}
+.stat span { font-size: 1.4rem; font-weight: 700; color: var(--text); }
+.stat.created span { color: #067647; }
+.stat.updated span { color: var(--primary); }
+.stat.skipped span { color: var(--danger); }
+
+.issues { margin-top: 0.75rem; font-size: 0.85rem; }
+.issues summary { cursor: pointer; font-weight: 600; margin-bottom: 0.5rem; }
+.issues table { width: 100%; border-collapse: collapse; }
+.issues th, .issues td { text-align: left; padding: 0.35rem 0.5rem; border-bottom: 1px solid var(--border); vertical-align: top; }
+.issues tr.error td { color: var(--danger); }
+.issues tr.warning td:first-child { border-left: 3px solid #f79009; }
+.issues tr.error td:first-child { border-left: 3px solid var(--danger); }
+
+/* Claims table */
+.table-wrap { overflow-x: auto; }
+.claims-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+.claims-table th, .claims-table td { text-align: left; padding: 0.55rem 0.6rem; border-bottom: 1px solid var(--border); white-space: nowrap; }
+.claims-table th { font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; color: var(--muted); }
+.claims-table tbody tr:hover { background: var(--bg); }
+.num { text-align: right !important; font-variant-numeric: tabular-nums; }
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+
+.badge { display: inline-block; padding: 0.15rem 0.55rem; border-radius: 999px; font-size: 0.75rem; font-weight: 600; }
+.status-new { background: #eff4ff; color: #3538cd; }
+.status-review { background: #fffaeb; color: #b54708; }
+.status-appealed { background: #f4f3ff; color: #5925dc; }
+.status-paid { background: #ecfdf3; color: #067647; }
+.status-denied { background: #fef3f2; color: #b42318; }
+
+/* File picker + submit */
+.file-picker {
+  display: flex; justify-content: space-between; align-items: center; gap: 1rem; flex-wrap: wrap;
+  padding: 1rem; border: 2px dashed var(--border); border-radius: 10px; margin-bottom: 1rem;
+}
+.file-picker.has-file { border-style: solid; border-color: var(--primary); background: #f7f7ff; }
+.file-info { display: flex; align-items: center; gap: 0.75rem; }
+.file-icon { font-size: 1.5rem; }
+.file-name { font-weight: 600; word-break: break-all; }
+.file-meta { font-size: 0.8rem; }
+.file-actions { display: flex; gap: 0.5rem; }
+.card-footer { display: flex; justify-content: flex-end; padding-top: 1rem; margin-top: 0.5rem; border-top: 1px solid var(--border); }
+.card-footer button { min-width: 120px; }
+.import-result { margin-top: 1.25rem; }
+.error { margin-bottom: 1rem; }

@@ -54,6 +54,25 @@ Tests: `.venv/bin/pip install pytest httpx && .venv/bin/python -m pytest`
 | POST   | `/api/auth/login`  | `{ email, password }`              |
 | GET    | `/api/auth/me`     | `Authorization: Bearer <token>`    |
 
+#### Claims endpoints (require login)
+
+| Method | Path | What it does |
+|--------|------|--------------|
+| PUT | `/api/claims/{account_id}/{claim_number}` | Create or update one claim (JSON body). `201` created, `200` updated. |
+| PUT | `/api/claims/import` | Upload a CSV (`multipart/form-data`, field `file`, max 5 MB). Each row is created or updated. |
+| GET | `/api/claims` | List claims (`limit`, `offset`). |
+
+A claim is identified by **account_id + claim_number** (the same claim number can exist under different accounts).
+Sample data: `data/claims.csv`. When importing, the backend:
+
+- accepts dates as `YYYY-MM-DD` or `MM/DD/YYYY`, and amounts like `$27,118.42`
+- normalises claim numbers (`  001895285` = `1895285`, `437517a` = `437517A`)
+- trims payer names and fixes ALL-CAPS ones; blank values become empty
+- stores placeholder dates (before 2000, e.g. `01/01/1900`) as empty, with a warning
+- if one claim appears more than once in a file, keeps the row with the newest `created_at`
+- imports valid rows, skips invalid ones, and returns a per-line list of errors and warnings
+- is idempotent: uploading the same file again reports every row as unchanged
+
 ### Frontend
 
 ```bash
