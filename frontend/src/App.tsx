@@ -1,7 +1,9 @@
 import { Navigate, Route, Routes } from 'react-router-dom'
 import ProtectedRoute from './auth/ProtectedRoute.tsx'
+import AppLayout from './components/AppLayout.tsx'
 import AuthPage from './pages/AuthPage.tsx'
-import Dashboard from './pages/Dashboard.tsx'
+import ClaimsPage from './pages/ClaimsPage.tsx'
+import HomePage from './pages/HomePage.tsx'
 
 export default function App() {
   return (
@@ -9,13 +11,15 @@ export default function App() {
       <Route path="/login" element={<AuthPage mode="login" />} />
       <Route path="/signup" element={<AuthPage mode="signup" />} />
       <Route
-        path="/"
         element={
           <ProtectedRoute>
-            <Dashboard />
+            <AppLayout />
           </ProtectedRoute>
         }
-      />
+      >
+        <Route index element={<HomePage />} />
+        <Route path="claims" element={<ClaimsPage />} />
+      </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

@@ -121,3 +121,24 @@ button.secondary:hover { background: var(--bg); }
 .card-footer button { min-width: 120px; }
 .import-result { margin-top: 1.25rem; }
 .error { margin-bottom: 1rem; }
+
+/* Navbar */
+.topbar-left { display: flex; align-items: center; gap: 2rem; }
+.navbar { display: flex; gap: 0.25rem; }
+.nav-link {
+  padding: 0.45rem 0.85rem; border-radius: 8px; font-size: 0.9rem; font-weight: 600;
+  color: var(--muted); text-decoration: none;
+}
+.nav-link:hover { color: var(--text); background: var(--bg); }
+.nav-link.active { color: var(--primary); background: #eef0ff; }
+.import-result a { color: var(--primary); font-weight: 600; text-decoration: none; }
+
+/* Claims filter */
+.filter { flex-direction: row; align-items: center; gap: 0.5rem; font-size: 0.85rem; white-space: nowrap; }
+.filter select {
+  font: inherit; font-weight: 400; padding: 0.45rem 0.6rem; border: 1px solid var(--border);
+  border-radius: 8px; background: #fff; cursor: pointer;
+}
+.filter select:focus { outline: 2px solid var(--primary); outline-offset: -1px; }
+.table-wrap.is-loading { opacity: 0.5; transition: opacity 0.15s; }
+.claims-table td.sorted-col { font-weight: 600; }

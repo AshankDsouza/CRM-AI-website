@@ -146,3 +146,28 @@ def test_claims_require_auth(client):
     assert client.get("/api/claims").status_code == 401
     assert client.put("/api/claims/H01/1", json=BODY).status_code == 401
     assert upload(client, HEADER + ROW).status_code == 401
+
+
+# --- listing: filter + priority order ----------------------------------------------------
+
+def test_list_filters_by_status_and_orders_by_denial_date(auth_client):
+    upload(auth_client, SAMPLE_CSV.read_text())
+
+    new = auth_client.get("/api/claims", params={"status": "New"}).json()
+    assert new and all(c["status"] == "New" for c in new)
+    dates = [c["denial_date"] for c in new if c["denial_date"]]
+    assert dates == sorted(dates)  # oldest denial first = highest priority
+
+    both = auth_client.get("/api/claims", params=[("status", "Paid"), ("status", "Appealed")]).json()
+    assert {c["status"] for c in both} == {"Paid", "Appealed"}
+
+    everything = auth_client.get("/api/claims").json()
+    assert len(everything) == 63
+    assert auth_client.get("/api/claims", params={"status": "Bogus"}).status_code == 422
+
+
+def test_claims_without_denial_date_sort_last(auth_client):
+    upload(auth_client, HEADER + ROW.replace("2026-08-01,2026-08-05", ",")  # no denial dates
+           + ROW.replace("1234567", "2222222").replace("2026-08-01", "2026-07-15"))
+    order = [c["claim_number"] for c in auth_client.get("/api/claims").json()]
+    assert order == ["2222222", "1234567"]

@@ -40,3 +40,17 @@ export interface ImportResult {
   duplicates_merged: number
   issues: ImportIssue[]
 }
+
+export const ALL_STATUSES = 'All' as const
+export type StatusFilter = ClaimStatus | typeof ALL_STATUSES
+export const DEFAULT_STATUS_FILTER: StatusFilter = 'New'
+
+export function isClaimStatus(value: string): value is ClaimStatus {
+  return (CLAIM_STATUSES as readonly string[]).includes(value)
+}
+
+export function parseStatusFilter(value: string | null): StatusFilter {
+  if (value === ALL_STATUSES) return ALL_STATUSES
+  if (value !== null && isClaimStatus(value)) return value
+  return DEFAULT_STATUS_FILTER
+}

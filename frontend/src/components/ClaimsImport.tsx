@@ -1,12 +1,9 @@
 import { useRef, useState, type ChangeEvent } from 'react'
+import { Link } from 'react-router-dom'
 import { importClaimsCsv } from '../api/claims.ts'
 import type { ImportResult } from '../types/claims.ts'
 
 const MAX_BYTES = 5 * 1024 * 1024
-
-interface ClaimsImportProps {
-  onImported: () => void
-}
 
 function formatSize(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`
@@ -26,7 +23,7 @@ function validateFile(file: File): string | null {
  * Two-step import: choosing a file only selects it (no network call).
  * The API is called only when the user clicks Submit.
  */
-export default function ClaimsImport({ onImported }: ClaimsImportProps) {
+export default function ClaimsImport() {
   const inputRef = useRef<HTMLInputElement>(null)
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [submitting, setSubmitting] = useState<boolean>(false)
@@ -65,7 +62,6 @@ export default function ClaimsImport({ onImported }: ClaimsImportProps) {
       setSubmittedName(selectedFile.name)
       setResult(res)
       setSelectedFile(null)
-      onImported()
     } catch (err: unknown) {
       // Keep the file selected so the user can retry.
       setError(`${selectedFile.name}: ${err instanceof Error ? err.message : 'Upload failed'}`)
@@ -140,7 +136,8 @@ export default function ClaimsImport({ onImported }: ClaimsImportProps) {
       {result && (
         <div className="import-result" aria-live="polite">
           <p>
-            <strong>{submittedName}</strong>: {result.total_rows} rows processed
+            <strong>{submittedName}</strong>: {result.total_rows} rows processed.{' '}
+            <Link to="/claims">View claims →</Link>
           </p>
           <ul className="stats">
             <li className="stat created">

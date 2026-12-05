@@ -3,7 +3,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..claims.normalize import CsvFormatError, normalize_account_id, normalize_claim_number, parse_claims_csv
-from ..claims.schemas import ClaimIn, ClaimOut, ImportResult
+from ..claims.schemas import ClaimIn, ClaimOut, ClaimStatus, ImportResult
 from ..claims.service import import_rows, to_out, upsert_claim
 from ..database import get_db
 from ..models import Claim
@@ -16,14 +16,21 @@ router = APIRouter(prefix="/api/claims", tags=["claims"], dependencies=[Depends(
 
 @router.get("", response_model=list[ClaimOut])
 def list_claims(
+    status_filter: list[ClaimStatus] | None = Query(
+        None, alias="status", description="Only these statuses (repeatable). Omit for all."
+    ),
     limit: int = Query(500, ge=1, le=5000),
     offset: int = Query(0, ge=0),
     db: Session = Depends(get_db),
 ):
-    claims = db.scalars(
-        select(Claim).order_by(Claim.account_id, Claim.claim_number).limit(limit).offset(offset)
+    """Claims in priority order: oldest denial_date first; claims without a denial_date last."""
+    query = select(Claim)
+    if status_filter:
+        query = query.where(Claim.status.in_([s.value for s in status_filter]))
+    query = query.order_by(
+        Claim.denial_date.asc().nulls_last(), Claim.account_id, Claim.claim_number
     )
-    return [to_out(c) for c in claims]
+    return [to_out(c) for c in db.scalars(query.limit(limit).offset(offset))]
 
 
 @router.put("/import", response_model=ImportResult)
