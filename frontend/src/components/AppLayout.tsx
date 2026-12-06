@@ -21,7 +21,7 @@ export default function AppLayout() {
     <div className="app-shell">
       <header className="topbar">
         <div className="topbar-left">
-          <div className="brand">CRM</div>
+          <div className="brand">Claims CRM</div>
           <nav className="navbar" aria-label="Main">
             {NAV_ITEMS.map((item) => (
               <NavLink

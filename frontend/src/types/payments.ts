@@ -60,3 +60,12 @@ export interface PaymentQuery {
   accountId: string
   payer: string
 }
+
+/** AI narrative of the dashboard. `shared_with_ai` is exactly what the model was given (null if not called). */
+export interface PaymentsNarrative {
+  narrative: string
+  model: string | null
+  generated_at: string
+  cached: boolean
+  shared_with_ai: Record<string, unknown> | null
+}

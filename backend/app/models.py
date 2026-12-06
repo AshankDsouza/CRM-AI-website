@@ -91,3 +91,30 @@ class Account(Base):
     hospital_name: Mapped[str] = mapped_column(String(255))
     city: Mapped[str | None] = mapped_column(String(128))
     state: Mapped[str | None] = mapped_column(String(32))
+
+
+class ClaimSummary(Base):
+    """Cached AI summary of a claim. Regenerated when the de-identified input (or model/prompt) changes."""
+
+    __tablename__ = "claim_summaries"
+
+    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id", ondelete="CASCADE"), primary_key=True)
+    input_hash: Mapped[str] = mapped_column(String(64))
+    model: Mapped[str] = mapped_column(String(255))
+    summary: Mapped[str] = mapped_column(Text)
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )
+
+
+class PaymentsNarrative(Base):
+    """Cached AI narrative of the payments dashboard, keyed by a hash of exactly what the model was given."""
+
+    __tablename__ = "payments_narratives"
+
+    input_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
+    model: Mapped[str] = mapped_column(String(255))
+    narrative: Mapped[str] = mapped_column(Text)
+    generated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
+    )

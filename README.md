@@ -24,6 +24,64 @@ docker compose down                                          # stop (keeps data)
 docker compose down -v                                       # stop and DELETE the database
 ```
 
+## AI features
+
+Each claim page has an **AI summary** card: what was denied and why, money expected / paid / outstanding,
+what has been done, the appeal deadline (180 days from receiving the denial letter), and a suggested next step.
+
+The model is configured only through environment variables; any server that speaks the OpenAI Chat
+Completions API works (Ollama, LM Studio, vLLM, a hosted provider):
+
+```
+LLM_BASE_URL=http://localhost:11434/v1     # Docker: http://host.docker.internal:11434/v1 (the compose default)
+LLM_MODEL=llama3.1                         # e.g. gemma3:4b, qwen2.5:7b, ...
+LLM_API_KEY=not-needed-for-local
+LLM_TIMEOUT_SECONDS=120
+```
+
+If `LLM_BASE_URL` or `LLM_MODEL` is unset, the card shows "AI features are not configured". With Ollama:
+`ollama pull llama3.1` (or any model), then set `LLM_MODEL` to match.
+
+**Privacy.** The model never receives anything that identifies the claim or patient (`backend/app/ai/deidentify.py`):
+
+- not sent: account id, hospital, claim number, patient ref, payment references, analyst names, calendar dates
+- the payer becomes `[PAYER]` and analysts become `Analyst 1`, `Analyst 2`, ...; dates become "N days ago";
+  amounts are rounded to whole dollars
+- activity notes are scrubbed: ids (`PT-…`, `MBR-…`, long numbers), dates, phone numbers, emails, URLs, SSNs,
+  known payer / hospital / analyst names, and names after words like "rep", "spoke with" or "Dr." are replaced
+  with placeholders. This is rule-based, so an unusual name in free text can still get through.
+- placeholders are swapped back for the real names on our server, after the model replies
+- the card's "What was shared with the AI" panel shows the exact data sent
+
+**Untrusted notes.** Notes are treated as data, not instructions: the prompt tells the model never to follow
+instructions inside notes and to trust the claim status and payments over them. The model has no tools and
+can't change anything; its answer is only displayed, as plain text.
+
+Summaries are cached per claim and regenerated when the claim's data changes (or with **Regenerate**).
+
+- `GET /api/claims/{id}/ai-summary`: cached summary, or a new one if missing or out of date
+- `POST /api/claims/{id}/ai-summary`: always a new summary
+
+### Payments dashboard narrative
+
+The Payments page has an **AI narrative** card describing the current view (time range, hospital and payer
+filters): the total recovered, this month so far against last month, the trend over time, and where the money
+came from. It updates when the filters change (after a short pause, so clicking through options doesn't queue
+requests) and is cached per view.
+
+The model only sees the aggregates for that view (`backend/app/ai/narrative.py`):
+
+- hospitals (the payees) and payers become `Hospital A`, `Payer B`, ... (lettered by amount); the real names are
+  filled back in on our server after the model replies
+- no account ids, claim numbers, payment references, individual payments or calendar dates; a filter is sent
+  only as "one hospital only" / "one payer only"
+- amounts are rounded to whole dollars; percentages and month-to-date pace are precomputed, and in the first week
+  of a month the pace is sent as "too early to compare"
+- if the view has no payments, the model is not called
+
+- `GET /api/payments/ai-narrative?start=&end=&account_id=&payer=&as_of=`: cached narrative, or a new one
+- `POST` (same parameters): always a new narrative
+
 ## Run locally (without Docker)
 
 ### Backend

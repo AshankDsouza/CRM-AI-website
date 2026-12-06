@@ -1,5 +1,11 @@
 import type { ImportResult } from '../types/claims.ts'
-import type { PaymentFilterOptions, PaymentQuery, PaymentRow, PaymentsSummary } from '../types/payments.ts'
+import type {
+  PaymentFilterOptions,
+  PaymentQuery,
+  PaymentRow,
+  PaymentsNarrative,
+  PaymentsSummary,
+} from '../types/payments.ts'
 import { api } from './client.ts'
 
 function toParams(q: PaymentQuery): URLSearchParams {
@@ -30,4 +36,18 @@ export function importAccountsCsv(file: File): Promise<ImportResult> {
   const form = new FormData()
   form.append('file', file)
   return api<ImportResult>('/accounts/import', { method: 'PUT', body: form })
+}
+
+/** AI-written narrative of the dashboard for these filters (cached on the server; can take a while). */
+export function getPaymentsNarrative(q: PaymentQuery, asOf: string): Promise<PaymentsNarrative> {
+  const params = toParams(q)
+  params.set('as_of', asOf)
+  return api<PaymentsNarrative>(`/payments/ai-narrative?${params.toString()}`)
+}
+
+/** Always asks the model for a fresh narrative. */
+export function regeneratePaymentsNarrative(q: PaymentQuery, asOf: string): Promise<PaymentsNarrative> {
+  const params = toParams(q)
+  params.set('as_of', asOf)
+  return api<PaymentsNarrative>(`/payments/ai-narrative?${params.toString()}`, { method: 'POST' })
 }

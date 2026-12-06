@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getPaymentFilterOptions, getPaymentsSummary, listPayments } from '../api/payments.ts'
+import AiNarrative from '../components/payments/AiNarrative.tsx'
 import PaymentsFilters, { type FilterValues } from '../components/payments/PaymentsFilters.tsx'
 import PaymentsTable from '../components/payments/PaymentsTable.tsx'
 import type { PaymentFilterOptions, PaymentQuery, PaymentRow, PaymentsSummary } from '../types/payments.ts'
@@ -97,6 +98,9 @@ export default function PaymentsPage() {
   return (
     <>
       <h1>Payments</h1>
+      {!rangeInvalid && (
+        <AiNarrative start={start} end={end} accountId={hospital} payer={payer} asOf={today} rangeText={rangeText} />
+      )}
       <PaymentsTable
         payments={loaded?.payments ?? []}
         summary={summary}

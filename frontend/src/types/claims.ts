@@ -88,3 +88,13 @@ export interface ActivityInput {
   activity_date: IsoDate
   note: string
 }
+
+/** AI summary of a claim. `shared_with_ai` is exactly the de-identified data that was sent to the model. */
+export interface ClaimSummary {
+  claim_id: number
+  summary: string
+  model: string
+  generated_at: IsoDateTime
+  cached: boolean
+  shared_with_ai: Record<string, unknown>
+}

@@ -6,6 +6,13 @@ services:
       ACCESS_TOKEN_EXPIRE_MINUTES: ${ACCESS_TOKEN_EXPIRE_MINUTES:-60}
       DATABASE_URL: sqlite:////data/crm.db
       SEED_DEMO_USERS: ${SEED_DEMO_USERS:-true}
+      # AI: any OpenAI Chat Completions-compatible server. host.docker.internal = your machine (e.g. Ollama).
+      LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
+      LLM_MODEL: ${LLM_MODEL:-llama3.1}
+      LLM_API_KEY: ${LLM_API_KEY:-not-needed-for-local}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+    extra_hosts:
+      - "host.docker.internal:host-gateway"  # needed on Linux; Docker Desktop provides it already
     volumes:
       - sqlite-data:/data
     healthcheck:

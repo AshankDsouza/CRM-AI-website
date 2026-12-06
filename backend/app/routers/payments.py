@@ -3,6 +3,8 @@ from datetime import date
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
 from sqlalchemy.orm import Session
 
+from ..ai.llm import ChatClient, LLMError, get_chat_client
+from ..ai.narrative import PaymentsNarrativeOut, narrate_payments
 from ..claims.normalize import CsvFormatError
 from ..claims.related_import import import_payments_csv
 from ..claims.schemas import ImportResult
@@ -44,6 +46,37 @@ def payments_summary(
 ):
     """Money recovered: totals for the range, this month, over time, by hospital and by payer."""
     return summarize(db, f, as_of or date.today())
+
+
+def _narrative(f: PaymentFilters, as_of: date | None, refresh: bool, db: Session, llm: ChatClient):
+    today = as_of or date.today()
+    try:
+        return narrate_payments(db, summarize(db, f, today), f, today, llm, refresh=refresh)
+    except LLMError as e:
+        raise HTTPException(e.status_code, e.message) from None
+
+
+@router.get("/ai-narrative", response_model=PaymentsNarrativeOut)
+def payments_ai_narrative(
+    f: PaymentFilters = Depends(payment_filters),
+    as_of: date | None = Query(None),
+    db: Session = Depends(get_db),
+    llm: ChatClient = Depends(get_chat_client),
+):
+    """AI-written narrative of the dashboard for these filters (cached). The model sees only pseudonymised
+    aggregates; `shared_with_ai` shows exactly what was sent."""
+    return _narrative(f, as_of, False, db, llm)
+
+
+@router.post("/ai-narrative", response_model=PaymentsNarrativeOut)
+def regenerate_payments_ai_narrative(
+    f: PaymentFilters = Depends(payment_filters),
+    as_of: date | None = Query(None),
+    db: Session = Depends(get_db),
+    llm: ChatClient = Depends(get_chat_client),
+):
+    """Always asks the model for a fresh narrative."""
+    return _narrative(f, as_of, True, db, llm)
 
 
 @router.get("/filter-options", response_model=PaymentFilterOptions)

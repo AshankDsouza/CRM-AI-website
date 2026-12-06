@@ -66,7 +66,7 @@ export default function AuthPage({ mode }: AuthPageProps) {
   return (
     <div className="auth-shell">
       <div className="auth-card">
-        <div className="brand">CRM</div>
+        <div className="brand">Claims CRM</div>
         <h1>{isSignup ? 'Create your account' : 'Welcome back'}</h1>
         <p className="muted">
           {isSignup ? 'Start managing your customers in minutes.' : 'Sign in to continue to your workspace.'}

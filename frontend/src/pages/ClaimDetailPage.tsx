@@ -3,6 +3,7 @@ import { Link, useLocation, useParams } from 'react-router-dom'
 import { ApiError } from '../api/client.ts'
 import { getClaim, listClaimActivities, listClaimPayments } from '../api/claims.ts'
 import ActivitiesPanel from '../components/claim/ActivitiesPanel.tsx'
+import AiSummary from '../components/claim/AiSummary.tsx'
 import ClaimHeader from '../components/claim/ClaimHeader.tsx'
 import PaymentsTable from '../components/claim/PaymentsTable.tsx'
 import type { Activity, Claim, Payment } from '../types/claims.ts'
@@ -16,7 +17,7 @@ interface ClaimData {
 }
 
 type LoadState =
-  | { claimId: number; kind: 'loaded'; data: ClaimData }
+  | { claimId: number; kind: 'loaded'; data: ClaimData; version: number }
   | { claimId: number; kind: 'error'; message: string; notFound: boolean }
 
 /** Newest first: by activity_date, then by id (most recently logged). */
@@ -45,7 +46,8 @@ export default function ClaimDetailPage() {
     let cancelled = false
     Promise.all([getClaim(claimId), listClaimPayments(claimId), listClaimActivities(claimId)])
       .then(([claim, payments, activities]) => {
-        if (!cancelled) setState({ claimId, kind: 'loaded', data: { claimId, claim, payments, activities } })
+        if (!cancelled)
+          setState({ claimId, kind: 'loaded', data: { claimId, claim, payments, activities }, version: 0 })
       })
       .catch((err: unknown) => {
         if (!cancelled) {
@@ -97,9 +99,9 @@ export default function ClaimDetailPage() {
     )
   }
 
-  const { data } = state
+  const { data, version } = state
   const update = (patch: Partial<ClaimData>): void =>
-    setState({ claimId, kind: 'loaded', data: { ...data, ...patch } })
+    setState({ claimId, kind: 'loaded', data: { ...data, ...patch }, version: version + 1 })
 
   function handleActivitySaved(saved: Activity): void {
     const others = data.activities.filter((a) => a.id !== saved.id)
@@ -115,6 +117,7 @@ export default function ClaimDetailPage() {
         payments={data.payments}
         onClaimUpdated={(claim) => update({ claim })}
       />
+      <AiSummary key={data.claim.id} claimId={data.claim.id} dataVersion={version} />
       <div className="claim-grid">
         <PaymentsTable payments={data.payments} />
         <ActivitiesPanel claimId={claimId} activities={data.activities} onActivitySaved={handleActivitySaved} />

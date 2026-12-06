@@ -1,4 +1,12 @@
-import type { Activity, ActivityInput, Claim, ClaimStatus, ImportResult, Payment } from '../types/claims.ts'
+import type {
+  Activity,
+  ActivityInput,
+  Claim,
+  ClaimStatus,
+  ClaimSummary,
+  ImportResult,
+  Payment,
+} from '../types/claims.ts'
 import { api } from './client.ts'
 
 /** Claims in priority order (oldest denial_date first). Omit `status` for all statuses. */
@@ -49,4 +57,14 @@ export function logActivity(claimId: number, input: ActivityInput): Promise<Acti
 
 export function correctActivity(activityId: number, input: ActivityInput): Promise<Activity> {
   return api<Activity>(`/activities/${activityId}`, { method: 'PATCH', body: input })
+}
+
+/** Cached AI summary, generated on the server if missing or out of date (can take a while). */
+export function getClaimSummary(claimId: number): Promise<ClaimSummary> {
+  return api<ClaimSummary>(`/claims/${claimId}/ai-summary`)
+}
+
+/** Always asks the model for a fresh summary. */
+export function regenerateClaimSummary(claimId: number): Promise<ClaimSummary> {
+  return api<ClaimSummary>(`/claims/${claimId}/ai-summary`, { method: 'POST' })
 }
