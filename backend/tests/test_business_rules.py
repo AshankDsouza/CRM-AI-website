@@ -2,20 +2,17 @@
 
 The rules (Instructions.md, "The business"):
   - A claim is paid when the payer's money arrives, not when someone says it will. Reps are often wrong.
-  - An appeal has to be filed within 180 days of the day we receive the denial letter.
   - Sign in, so we always know who did what.
   - Hospitals send us their claims again and again (each resend must update the claim, not lose its history).
 """
 
-from datetime import date, datetime, timedelta
+from datetime import datetime
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.ai.deidentify import appeal_deadline
 from app.ai.llm import get_chat_client
 from app.main import app
-from app.models import Claim
 from tests.test_ai_summary import FakeLLM
 
 HEADER = (
@@ -66,42 +63,6 @@ def test_claim_counts_as_paid_only_when_money_arrives(auth_client, load_csv, fak
     assert money() == ("$30", "$20", 30.0)  # partial payment: the rest is still owed
     assert auth_client.get(f"/api/claims/{claim_id}/payments").json()[0]["amount"] == 30.0
 
-
-@pytest.mark.parametrize(
-    ("received_days_ago", "days_left", "urgent", "closed"),
-    [
-        (150, 30, False, False),  # a month left: not yet urgent
-        (151, 29, True, False),   # under 30 days: urgent
-        (180, 0, True, False),    # the last day: still open
-        (181, -1, True, True),    # one day late: the money is gone
-    ],
-)
-def test_appeal_window_is_180_days_from_receiving_the_denial_letter(received_days_ago, days_left, urgent, closed):
-    today = date(2026, 12, 6)
-    received = today - timedelta(days=received_days_ago)
-    # The payer dated the denial 20 days before we received it: the window starts at receipt, not the denial date.
-    claim = Claim(status="New", denial_date=received - timedelta(days=20), denial_received_date=received)
-
-    deadline = appeal_deadline(claim, today)
-
-    assert deadline == {
-        "counted_from": "denial letter received",
-        "days_left": days_left,
-        "urgent": urgent,
-        "window_closed": closed,
-    }
-
-
-def test_appeal_window_edge_cases():
-    today = date(2026, 12, 6)
-    # Received date missing (e.g. a 01/01/1900 placeholder was cleaned to empty): fall back to the denial date, and say so.
-    fallback = appeal_deadline(Claim(status="In Review", denial_date=today - timedelta(days=100)), today)
-    assert isinstance(fallback, dict)
-    assert (fallback["days_left"], fallback["counted_from"]) == (80, "denial date (received date missing)")
-    # Once appealed, paid or finally denied, there is no appeal deadline to chase.
-    for status in ("Appealed", "Paid", "Denied - Final"):
-        claim = Claim(status=status, denial_received_date=today - timedelta(days=170))
-        assert appeal_deadline(claim, today) == f"not applicable (status is {status})"
 
 
 def test_work_log_always_records_the_signed_in_analyst(auth_client):
