@@ -1,18 +1,14 @@
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, status
+from fastapi import APIRouter, Depends, HTTPException, Query, status
 from sqlalchemy.orm import Session
 
 from ..ai.llm import ChatClient, LLMError, get_chat_client
 from ..ai.narrative import PaymentsNarrativeOut, narrate_payments
-from ..claims.normalize import CsvFormatError
-from ..claims.related_import import import_payments_csv
-from ..claims.schemas import ImportResult
 from ..database import get_db
 from ..payments.schemas import PaymentFilterOptions, PaymentRow, PaymentsSummary
 from ..payments.service import PaymentFilters, filter_options, query_payments, summarize
 from ..security import get_current_user
-from ..uploads import read_csv_upload
 
 router = APIRouter(prefix="/api/payments", tags=["payments"], dependencies=[Depends(get_current_user)])
 
@@ -83,15 +79,3 @@ def regenerate_payments_ai_narrative(
 def payments_filter_options(db: Session = Depends(get_db)):
     return filter_options(db)
 
-
-@router.put("/import", response_model=ImportResult)
-async def import_payments(file: UploadFile, db: Session = Depends(get_db)):
-    """Upload payments CSV. Payments are identified by `reference`: new ones are created, existing ones updated."""
-    text = await read_csv_upload(file)
-    try:
-        result = import_payments_csv(db, text)
-        db.commit()
-    except CsvFormatError as e:
-        db.rollback()
-        raise HTTPException(status.HTTP_400_BAD_REQUEST, str(e)) from None
-    return result

@@ -1,4 +1,3 @@
-import type { ImportResult } from '../types/claims.ts'
 import type {
   PaymentFilterOptions,
   PaymentQuery,
@@ -30,12 +29,6 @@ export function listPayments(q: PaymentQuery): Promise<PaymentRow[]> {
 
 export function getPaymentFilterOptions(): Promise<PaymentFilterOptions> {
   return api<PaymentFilterOptions>('/payments/filter-options')
-}
-
-export function importAccountsCsv(file: File): Promise<ImportResult> {
-  const form = new FormData()
-  form.append('file', file)
-  return api<ImportResult>('/accounts/import', { method: 'PUT', body: form })
 }
 
 /** AI-written narrative of the dashboard for these filters (cached on the server; can take a while). */

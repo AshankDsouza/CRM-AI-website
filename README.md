@@ -125,18 +125,15 @@ Tests: `.venv/bin/pip install pytest httpx && .venv/bin/python -m pytest`
 | GET | `/api/claims/{id}/activities` | Activities for the claim, most recent first. |
 | POST | `/api/claims/{id}/activities` | Log work: `{ "type": "Call"\|"Email"\|"Chat"\|"Note", "activity_date"?, "note" }`. Author = current user. |
 | PATCH | `/api/activities/{id}` | Correct an activity. Only the analyst who logged it can; imported entries are read-only. |
-| PUT | `/api/payments/import` | Upload payments CSV (`data/payments.csv`). Payments are matched by `reference`. |
-| PUT | `/api/activities/import` | Upload activities CSV (`data/activities.csv`). Re-uploading the same file adds nothing. |
 | GET | `/api/payments` | Payments with claim/hospital/payer context, newest first. Filters: `start`, `end`, `account_id`, `payer`. |
 | GET | `/api/payments/summary` | Dashboard figures for the same filters: range total, this month (`as_of`), last month, over time (weekly ≤ 92 days, else monthly), by hospital, by payer. |
 | GET | `/api/payments/filter-options` | Hospitals and payers for the dashboard filters. |
 | GET | `/api/accounts` | Hospitals. |
-| PUT | `/api/accounts/import` | Upload hospitals CSV (`data/accounts.csv`), upserted by `account_id`. |
 
 A claim is identified by **account_id + claim_number** (the same claim number can exist under different accounts).
-Sample data is in `data/`. Import **claims first**, then payments and activities (they attach to existing
-claims; rows for unknown claims are skipped and reported). Use the **Import data** card on the Claims page and
-pick the file type. When importing claims, the backend:
+Sample data is in `data/`. Only claims can be uploaded (the **Import claims** card on the Claims page, or
+`PUT /api/claims/import`); there is no upload API for payments, activities or hospitals. When importing claims,
+the backend:
 
 - accepts dates as `YYYY-MM-DD` or `MM/DD/YYYY`, and amounts like `$27,118.42`
 - normalises claim numbers (`  001895285` = `1895285`, `437517a` = `437517A`)

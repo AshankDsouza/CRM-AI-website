@@ -10,17 +10,17 @@ def upload(client, path: str, name: str):
 
 
 @pytest.fixture
-def loaded(auth_client):
+def loaded(auth_client, load_csv):
     upload(auth_client, "/api/claims/import", "claims.csv")
-    upload(auth_client, "/api/accounts/import", "accounts.csv")
-    upload(auth_client, "/api/payments/import", "payments.csv")
+    load_csv("accounts")
+    load_csv("payments")
     return auth_client
 
 
-def test_accounts_import_idempotent(auth_client):
-    r = upload(auth_client, "/api/accounts/import", "accounts.csv").json()
+def test_accounts_import_idempotent(auth_client, load_csv):
+    r = load_csv("accounts")
     assert (r["created"], r["skipped"]) == (8, 0)
-    assert upload(auth_client, "/api/accounts/import", "accounts.csv").json()["unchanged"] == 8
+    assert load_csv("accounts")["unchanged"] == 8
     accounts = auth_client.get("/api/accounts").json()
     assert accounts[0] == {"account_id": "H01", "hospital_name": "Prairie View Medical Center", "city": "Plano", "state": "TX"}
 

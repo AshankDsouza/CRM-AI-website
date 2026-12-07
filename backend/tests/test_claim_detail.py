@@ -41,19 +41,17 @@ def test_update_status(loaded):
 
 # --- payments -----------------------------------------------------------------------------
 
-def test_import_sample_payments(loaded):
-    r = upload(loaded, "/api/payments/import", (DATA / "payments.csv").read_text())
-    assert r.status_code == 200, r.text
-    res = r.json()
+def test_import_sample_payments(loaded, load_csv):
+    res = load_csv("payments")
     assert (res["total_rows"], res["created"], res["skipped"], res["duplicates_merged"]) == (16, 13, 1, 2)
     assert any("No claim H02/7837256" in i["message"] for i in res["issues"])
 
-    again = upload(loaded, "/api/payments/import", (DATA / "payments.csv").read_text()).json()
+    again = load_csv("payments")
     assert (again["created"], again["unchanged"]) == (0, 13)
 
 
-def test_claim_payments_newest_first(loaded):
-    upload(loaded, "/api/payments/import", (DATA / "payments.csv").read_text())
+def test_claim_payments_newest_first(loaded, load_csv):
+    load_csv("payments")
     cid = claim_id(loaded, "H03", "8148451")
     pays = loaded.get(f"/api/claims/{cid}/payments").json()
     assert [p["reference"] for p in pays] == ["PMT-242996", "PMT-242983"]  # 11/12 before 10/31
@@ -66,11 +64,10 @@ def test_claim_payments_newest_first(loaded):
 
 # --- activities ---------------------------------------------------------------------------
 
-def test_import_sample_activities_idempotent(loaded):
-    text = (DATA / "activities.csv").read_text()
-    res = upload(loaded, "/api/activities/import", text).json()
+def test_import_sample_activities_idempotent(loaded, load_csv):
+    res = load_csv("activities")
     assert (res["total_rows"], res["created"], res["skipped"]) == (135, 135, 0)
-    assert upload(loaded, "/api/activities/import", text).json()["unchanged"] == 135
+    assert load_csv("activities")["unchanged"] == 135
 
     # 437517A / 437517a / "  001895285" all attach to the right claim
     cid = claim_id(loaded, "H07", "437517A")
@@ -105,9 +102,9 @@ def test_activity_validation(loaded):
     assert loaded.post("/api/claims/99999/activities", json={"type": "Call", "note": "x"}).status_code == 404
 
 
-def test_cannot_correct_someone_elses_or_imported_activity(loaded):
+def test_cannot_correct_someone_elses_or_imported_activity(loaded, load_csv):
     cid = claim_id(loaded, "H07", "437517A")
-    upload(loaded, "/api/activities/import", (DATA / "activities.csv").read_text())
+    load_csv("activities")
     imported = loaded.get(f"/api/claims/{cid}/activities").json()[0]
     assert loaded.patch(f"/api/activities/{imported['id']}", json={"note": "hacked"}).status_code == 403
 
@@ -127,4 +124,8 @@ def test_endpoints_require_auth(client):
     assert client.get("/api/claims/1/payments").status_code == 401
     assert client.post("/api/claims/1/activities", json={"type": "Call", "note": "x"}).status_code == 401
     assert client.patch("/api/activities/1", json={"note": "x"}).status_code == 401
-    assert upload(client, "/api/payments/import", "a").status_code == 401
+
+
+@pytest.mark.parametrize("path", ["/api/payments/import", "/api/activities/import", "/api/accounts/import"])
+def test_only_claims_can_be_uploaded(auth_client, path):
+    assert upload(auth_client, path, "a,b\n1,2").status_code in (404, 405)

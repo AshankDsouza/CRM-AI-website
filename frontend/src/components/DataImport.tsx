@@ -1,44 +1,6 @@
 import { useRef, useState, type ChangeEvent } from 'react'
-import { importActivitiesCsv, importClaimsCsv, importPaymentsCsv } from '../api/claims.ts'
-import { importAccountsCsv } from '../api/payments.ts'
+import { importClaimsCsv } from '../api/claims.ts'
 import type { ImportResult } from '../types/claims.ts'
-
-type ImportKind = 'accounts' | 'claims' | 'payments' | 'activities'
-
-interface ImportKindConfig {
-  label: string
-  description: string
-  upload: (file: File) => Promise<ImportResult>
-}
-
-const IMPORT_KINDS: Record<ImportKind, ImportKindConfig> = {
-  accounts: {
-    label: 'Hospitals (accounts)',
-    description: 'Each row is a hospital (account_id, hospital_name, city, state); existing ones are updated.',
-    upload: importAccountsCsv,
-  },
-  claims: {
-    label: 'Claims',
-    description: 'Each row creates a new claim, or updates it if the account + claim number already exists.',
-    upload: importClaimsCsv,
-  },
-  payments: {
-    label: 'Payments',
-    description: 'Each row is a payment against an existing claim, identified by its reference. Import claims first.',
-    upload: importPaymentsCsv,
-  },
-  activities: {
-    label: 'Activities',
-    description: 'Calls, emails, chats and notes against existing claims. Re-importing the same file adds nothing new.',
-    upload: importActivitiesCsv,
-  },
-}
-
-const KIND_ORDER: readonly ImportKind[] = ['claims', 'payments', 'activities', 'accounts']
-
-function isImportKind(value: string): value is ImportKind {
-  return (KIND_ORDER as readonly string[]).includes(value)
-}
 
 const MAX_BYTES = 5 * 1024 * 1024
 
@@ -87,8 +49,6 @@ interface DataImportProps {
 export default function DataImport({ onImported }: DataImportProps) {
   const inputRef = useRef<HTMLInputElement>(null)
   const [collapsed, setCollapsed] = useState<boolean>(readCollapsed)
-  const [kind, setKind] = useState<ImportKind>('claims')
-  const [submittedKind, setSubmittedKind] = useState<ImportKind>('claims')
   const [selectedFile, setSelectedFile] = useState<File | null>(null)
   const [submitting, setSubmitting] = useState<boolean>(false)
   const [submittedName, setSubmittedName] = useState<string>('')
@@ -122,9 +82,8 @@ export default function DataImport({ onImported }: DataImportProps) {
     setError('')
     setResult(null)
     try {
-      const res = await IMPORT_KINDS[kind].upload(selectedFile)
+      const res = await importClaimsCsv(selectedFile)
       setSubmittedName(selectedFile.name)
-      setSubmittedKind(kind)
       setResult(res)
       setSelectedFile(null)
       onImported?.()
@@ -175,34 +134,18 @@ export default function DataImport({ onImported }: DataImportProps) {
                   strokeLinejoin="round"
                 />
               </svg>
-              Import data
+              Import claims
             </button>
           </h2>
           {collapsed ? (
             collapsedHint && <p className="muted">{collapsedHint}</p>
           ) : (
-            <p className="muted">Choose a file type and a CSV, then click Submit. {IMPORT_KINDS[kind].description}</p>
+            <p className="muted">
+              Choose a claims CSV, then click Submit. Each row creates a new claim, or updates it if the account + claim
+              number already exists.
+            </p>
           )}
         </div>
-        {!collapsed && (
-          <label className="filter">
-            File type
-            <select
-              value={kind}
-              disabled={submitting}
-              onChange={(e) => {
-                if (isImportKind(e.target.value)) setKind(e.target.value)
-                setResult(null)
-              }}
-            >
-              {KIND_ORDER.map((k) => (
-                <option key={k} value={k}>
-                  {IMPORT_KINDS[k].label}
-                </option>
-              ))}
-            </select>
-          </label>
-        )}
       </div>
 
       {!collapsed && (
@@ -260,8 +203,7 @@ export default function DataImport({ onImported }: DataImportProps) {
           {result && (
             <div className="import-result" aria-live="polite">
               <p>
-                <strong>{submittedName}</strong> ({IMPORT_KINDS[submittedKind].label.toLowerCase()}):{' '}
-                {result.total_rows} rows processed.
+                <strong>{submittedName}</strong>: {result.total_rows} rows processed.
               </p>
               <ul className="stats">
                 <li className="stat created">

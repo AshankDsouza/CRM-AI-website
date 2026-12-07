@@ -27,14 +27,6 @@ function uploadCsv(path: string, file: File): Promise<ImportResult> {
   return api<ImportResult>(path, { method: 'PUT', body: form })
 }
 
-export function importPaymentsCsv(file: File): Promise<ImportResult> {
-  return uploadCsv('/payments/import', file)
-}
-
-export function importActivitiesCsv(file: File): Promise<ImportResult> {
-  return uploadCsv('/activities/import', file)
-}
-
 export function getClaim(claimId: number): Promise<Claim> {
   return api<Claim>(`/claims/${claimId}`)
 }

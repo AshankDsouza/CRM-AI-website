@@ -19,9 +19,10 @@ def fake_llm():
 
 
 @pytest.fixture
-def loaded(auth_client):
-    for kind in ("accounts", "claims", "payments"):
-        upload(auth_client, f"/api/{kind}/import", (DATA / f"{kind}.csv").read_text())
+def loaded(auth_client, load_csv):
+    load_csv("accounts")
+    upload(auth_client, "/api/claims/import", (DATA / "claims.csv").read_text())
+    load_csv("payments")
     return auth_client
 
 
