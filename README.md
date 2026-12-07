@@ -36,11 +36,15 @@ Or run both at once with `./run_entire_app.sh` from the repo root (Ctrl+C stops 
 enter your own values into .env
 
 You will need to set it up something like this:
+
+```bash
 LLM_BASE_URL=your-url
 LLM_MODEL=your-model
 LLM_API_KEY=your-api-key
 LLM_TIMEOUT_SECONDS=560
 LLM_MAX_TOKENS=10000
+```
+
 
 and then run: 
 
