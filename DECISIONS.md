@@ -1,26 +1,34 @@
+# Decisions
 
+## 1. When the 180-day appeal window starts
 
-1. The assumption I made or the problem found was the ambigous wording of this: "An appeal has to be filed within 180 days of the day we receive the denial letter. Miss that window and the money is gone for good."
+The assumption I made, or the problem I found, was the ambiguous wording of this:
 
-I believe/assumed it to mean 180 days from the "denial_date"-- the date the denial was made. The other meaning would be to understand it to mean 180 days since the denial was sent to us which makes no sense since why would it depend on when it was sent to us? 
+> An appeal has to be filed within 180 days of the day we receive the denial letter. Miss that window and the money is gone for good.
 
-When working in a company, I would ofcourse reach out to the product manager or engineering manager or whoever was in know of these details and gather this crucial information and make sure it is not hard coded so that it becomes easy to change later. 
+I believe/assumed it to mean 180 days from the `denial_date`: the date the denial was made. The other meaning would be 180 days from when the denial was sent to us, which makes no sense, since why would it depend on when it was sent to us?
 
-2. Priority listing of the claims in the home page. 
+When working in a company, I would of course reach out to the product manager, engineering manager, or whoever knows these details, gather this crucial information, and make sure it is not hard-coded so that it is easy to change later.
 
-In the home page, I have displayed a list of "high-priority" claims that have to be filed ASAP. I have categorised claims as "high-priority" based on if there remains only 60 days or less remaning before the above mentioned window limit is reached and the "money is gone for good". 
+## 2. Priority listing of claims on the home page
 
-I have made the decision to set 60 days as the limit because I believe we should have some bandwidth while not leaving everything to the very last minute. 60 days, I thought, is a ballance between the two. 
+On the home page, I display a list of "high-priority" claims that have to be filed ASAP. A claim is "high-priority" if **60 days or fewer** remain before the window above closes and the "money is gone for good".
 
-When working in a company, I would find out the correct time limit to set it at from the product manager of the CRM tool or by talking to the analysts who will be using this tool. 
+I chose 60 days because we should have some breathing room rather than leaving everything to the very last minute. I thought 60 days is a balance between the two.
 
-3. In the claims table in the claims page, if we have certain claims whose time has expired do we display it, do we not display it or do we display it under another status--Expired?
+When working in a company, I would find out the correct limit from the product manager of the CRM tool, or by talking to the analysts who will use it.
 
-For right now if analysts want to work on tasks the work queue is whats displayed in the home page. Otherwise, they will have to skim through the claims in the claims page. 
+## 3. Claims whose appeal window has expired
 
-4. What I would do with more time. 
+In the claims table on the Claims page, if some claims' time has expired, do we:
 
-I would make an alert system that would email important managers if a claim only has 15 days before expiring. This would run a cron job on the server that hosts this CRM. 
+- display them,
+- not display them, or
+- display them under another status, such as **Expired**?
 
-I would have an analytics page with various graphs and data visualization on the claims and payments. Things like who pays consistently, how our payments have fluctuated over time and so forth. 
+For now, the analysts' work queue is what is displayed on the home page. Otherwise, they have to look through the claims on the Claims page.
 
+## 4. What I would do with more time
+
+- **Expiry alerts:** an alert system that emails the relevant managers when a claim has only 15 days left before expiring. It would run as a cron job on the server that hosts this CRM.
+- **Analytics page:** graphs and data visualizations of claims and payments, such as which payers pay consistently and how our payments have fluctuated over time.
