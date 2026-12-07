@@ -10,11 +10,14 @@ services:
       LLM_BASE_URL: ${LLM_BASE_URL:-http://host.docker.internal:11434/v1}
       LLM_MODEL: ${LLM_MODEL:-llama3.1}
       LLM_API_KEY: ${LLM_API_KEY:-not-needed-for-local}
-      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-120}
+      LLM_TIMEOUT_SECONDS: ${LLM_TIMEOUT_SECONDS:-560}
+      LLM_MAX_TOKENS: ${LLM_MAX_TOKENS:-10000}
+      SEED_DATA_DIR: /seed-data
     extra_hosts:
       - "host.docker.internal:host-gateway"  # needed on Linux; Docker Desktop provides it already
     volumes:
       - sqlite-data:/data
+      - ./data:/seed-data:ro  # sample CSVs loaded into empty tables on startup (see backend/app/seed.py)
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/api/health')"]
       interval: 10s

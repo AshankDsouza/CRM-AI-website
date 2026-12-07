@@ -221,6 +221,8 @@ def test_client_without_api_key_sends_no_auth_header():
     [
         (httpx.Response(404, text="model 'x' not found"), 502, "is installed"),
         (httpx.Response(401), 502, "API key"),
+        (httpx.Response(429, headers={"retry-after": "7"}), 429, "about 7 seconds"),
+        (httpx.Response(429), 429, "rate limit"),
         (httpx.Response(500), 502, "error (500)"),
         (httpx.Response(200, json={"unexpected": True}), 502, "unexpected format"),
         (httpx.Response(200, json={"choices": [{"message": {"content": "  "}}]}), 502, "empty"),
@@ -252,3 +254,17 @@ def test_model_output_is_cleaned():
     assert clean_output("## Summary\n**Denied** for \\$1,200. Next step: call [PAYER].") == (
         "Summary\nDenied for $1,200.\nNext step: call [PAYER]."
     )
+
+
+def test_client_explains_answer_cut_off_by_token_limit():
+    # A reasoning model that spends the whole budget thinking returns no content and finish_reason "length".
+    seen = {}
+
+    def handler(request):
+        seen["max_tokens"] = json.loads(request.content)["max_tokens"]
+        return httpx.Response(200, json={"choices": [{"message": {"content": "", "reasoning": "..."},
+                                                      "finish_reason": "length"}]})
+
+    with pytest.raises(LLMError) as exc:
+        make_client(handler).complete([])
+    assert "LLM_MAX_TOKENS" in exc.value.message and seen["max_tokens"] == 2000

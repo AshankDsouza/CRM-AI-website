@@ -26,6 +26,9 @@ class LLMConfig:
     model: str
     api_key: str = ""
     timeout_seconds: float = 120.0
+    # Upper bound on generated tokens. Reasoning models (gpt-oss, o-series, DeepSeek-R1, ...) count their
+    # hidden reasoning against this too, so it must leave room for reasoning *and* the answer.
+    max_tokens: int = 2000
 
 
 class ChatClient:
@@ -37,7 +40,7 @@ class ChatClient:
     def model(self) -> str:
         return self.cfg.model
 
-    def complete(self, messages: list[dict[str, str]], *, temperature: float = 0.2, max_tokens: int = 500) -> str:
+    def complete(self, messages: list[dict[str, str]], *, temperature: float = 0.2) -> str:
         """Send a non-streaming chat completion and return the assistant's text."""
         url = self.cfg.base_url.rstrip("/") + "/chat/completions"
         headers = {"Content-Type": "application/json"}
@@ -47,7 +50,7 @@ class ChatClient:
             "model": self.cfg.model,
             "messages": messages,
             "temperature": temperature,
-            "max_tokens": max_tokens,
+            "max_tokens": self.cfg.max_tokens,
             "stream": False,
         }
         try:
@@ -63,16 +66,30 @@ class ChatClient:
 
         if res.status_code in (401, 403):
             raise LLMError("The AI model server rejected the API key (LLM_API_KEY).")
+        if res.status_code == 429:
+            wait = res.headers.get("retry-after")
+            hint = f" Try again in about {wait} seconds." if wait and wait.replace(".", "", 1).isdigit() else " Wait a minute and try again."
+            raise LLMError(
+                "The AI provider's rate limit was reached (too many requests or tokens per minute)." + hint,
+                status.HTTP_429_TOO_MANY_REQUESTS,
+            )
         if res.status_code == 404:
             raise LLMError(f"The AI model server returned 404. Check LLM_BASE_URL and that model '{self.cfg.model}' is installed.")
         if res.status_code >= 400:
             raise LLMError(f"The AI model server returned an error ({res.status_code}).")
 
         try:
-            content = res.json()["choices"][0]["message"]["content"]
-        except (ValueError, KeyError, IndexError, TypeError):
+            choice = res.json()["choices"][0]
+            content = choice["message"]["content"]
+            finish_reason = choice.get("finish_reason")
+        except (ValueError, KeyError, IndexError, TypeError, AttributeError):
             raise LLMError("The AI model server sent a response in an unexpected format.") from None
         if not isinstance(content, str) or not content.strip():
+            if finish_reason == "length":
+                raise LLMError(
+                    f"The AI model used its whole output limit ({self.cfg.max_tokens} tokens) before writing an "
+                    "answer. Reasoning models need more room: raise LLM_MAX_TOKENS."
+                )
             raise LLMError("The AI model returned an empty response. Try again.")
         return content.strip()
 
@@ -85,5 +102,7 @@ def get_chat_client() -> ChatClient:
             "AI features are not configured: set LLM_BASE_URL and LLM_MODEL on the server.",
         )
     return ChatClient(
-        LLMConfig(config.LLM_BASE_URL, config.LLM_MODEL, config.LLM_API_KEY, config.LLM_TIMEOUT_SECONDS)
+        LLMConfig(
+            config.LLM_BASE_URL, config.LLM_MODEL, config.LLM_API_KEY, config.LLM_TIMEOUT_SECONDS, config.LLM_MAX_TOKENS
+        )
     )

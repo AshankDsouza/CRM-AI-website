@@ -33,3 +33,28 @@ def test_short_password_rejected(client):
 def test_me_requires_token(client):
     assert client.get("/api/auth/me").status_code == 401
     assert client.get("/api/auth/me", headers={"Authorization": "Bearer junk"}).status_code == 401
+
+
+def test_seed_loads_sample_data_once(tmp_path, monkeypatch, capsys):
+    from sqlalchemy import func, select
+
+    from app import seed as seed_module
+    from app.database import SessionLocal
+    from app.models import Account, Activity, Claim, Payment, User
+
+    seed_module.seed()
+    with SessionLocal() as db:
+        counts = [db.scalar(select(func.count()).select_from(m)) for m in (User, Account, Claim, Payment, Activity)]
+        assert counts == [1, 8, 63, 13, 135]
+        db.get(Claim, 1).status = "Paid"  # a change made in the app
+        db.commit()
+
+    seed_module.seed()  # e.g. a container restart
+    assert capsys.readouterr().out.count("already has data") == 4
+    with SessionLocal() as db:
+        assert db.get(Claim, 1).status == "Paid"
+        assert db.scalar(select(func.count()).select_from(Activity)) == 135
+
+    monkeypatch.setenv("SEED_DATA_DIR", str(tmp_path / "missing"))
+    seed_module.seed()
+    assert "no data folder" in capsys.readouterr().out

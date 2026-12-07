@@ -159,8 +159,7 @@ def narrate_payments(
         [
             {"role": "system", "content": SYSTEM_PROMPT},
             {"role": "user", "content": "Dashboard data (JSON):\n" + json.dumps(payload, indent=2)},
-        ],
-        max_tokens=400,
+        ]
     )
     narrative = restore(clean_output(raw, MAX_NARRATIVE_CHARS), restore_map)
     if cached is None:

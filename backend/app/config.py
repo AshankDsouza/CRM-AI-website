@@ -16,3 +16,5 @@ LLM_BASE_URL = os.getenv("LLM_BASE_URL", "").strip()
 LLM_MODEL = os.getenv("LLM_MODEL", "").strip()
 LLM_API_KEY = os.getenv("LLM_API_KEY", "").strip()
 LLM_TIMEOUT_SECONDS = float(os.getenv("LLM_TIMEOUT_SECONDS", "120"))
+# Max generated tokens per AI request. Reasoning models spend most of it on hidden reasoning.
+LLM_MAX_TOKENS = int(os.getenv("LLM_MAX_TOKENS", "2000"))
