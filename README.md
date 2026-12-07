@@ -1,9 +1,12 @@
 ### How to install without docker
 
 ## Frontend
+
+```bash
 cd frontend
 npm install
 npm run dev
+```
 
 ## Backend
 Requires **Python 3.10 or newer** (3.13 recommended: it is what the Docker image uses and what the app is tested on).
