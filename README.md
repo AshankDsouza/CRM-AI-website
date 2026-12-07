@@ -1,3 +1,5 @@
+This files only contains instructions on how to run the application. The other types of documentation is in documentation.md. 
+
 ### How to install without docker
 
 ## Frontend
