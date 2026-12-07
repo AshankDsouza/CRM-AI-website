@@ -12,7 +12,7 @@ When working in a company, I would of course reach out to the product manager, e
 
 ## 2. Priority listing of claims on the home page
 
-On the home page, I display a list of "high-priority" claims that have to be filed ASAP. A claim is "high-priority" if **60 days or fewer** remain before the window above closes and the "money is gone for good".
+On the home page, I display a list of "high-priority" claims that have to be filed ASAP. A claim is "high-priority" if **60 days or fewer** remain before the window above closes and the "money is gone for good". This is essentially, the work queue that the analysts can pick up. 
 
 I chose 60 days because we should have some breathing room rather than leaving everything to the very last minute. I thought 60 days is a balance between the two.
 
@@ -31,6 +31,7 @@ For now, the analysts' work queue is what is displayed on the home page. Otherwi
 ## 4. What I would do with more time
 
 - **Expiry alerts:** an alert system that emails the relevant managers when a claim has only 15 days left before expiring. It would run as a cron job on the server that hosts this CRM.
+- **IN PROGRESS flag:** flag a claim as taken when an analyts starts working on it, maybe have a separate status for this. This way, another analysts does not pick this up and at best waste time and at worst overwrite or undo the work of the first analyst.
 - **Analytics page:** graphs and data visualizations of claims and payments, such as which payers pay consistently and how our payments have fluctuated over time.
 
 ## 5. Data protection
