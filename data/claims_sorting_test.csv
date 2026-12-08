@@ -1,0 +1,7 @@
+account_id,claim_number,patient_ref,payer_name,date_of_service,billed_amount,expected_amount,denial_date,denial_received_date,denial_reason,status,next_follow_up,created_at
+H01,7837256,TEST-001,Test Payer A,2026-01-10,40000.00,30000.00,2026-06-01,2026-06-15,Coding mismatch,Appealed,,2026-12-01T09:00
+H04,7837256,TEST-002,Test Payer B,2026-01-11,25000.00,15000.00,2026-06-02,2026-06-15,Missing authorization,In Review,,2026-12-01T09:01
+H02,8629464,TEST-003,Test Payer C,2026-02-10,35000.00,30000.00,2026-06-10,2026-06-23,Timely filing,Appealed,,2026-12-01T09:02
+H03,4275786,TEST-004,Test Payer D,2026-02-11,18000.00,15000.00,2026-06-11,2026-06-23,Experimental treatment,New,,2026-12-01T09:03
+H05,3601158,TEST-006,Test Payer F,2026-03-11,24000.00,20000.00,2026-06-29,2026-07-11,Coding mismatch,In Review,,2026-12-01T09:05
+H02,3298254,TEST-005,Test Payer E,2026-03-10,12000.00,10000.00,2026-06-28,2026-07-11,Missing authorization,Appealed,,2026-12-01T09:04

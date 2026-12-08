@@ -11,3 +11,30 @@ patient data should be very secure.
 10. Delete the entire README.md file and only have the part that describes how to get the application started. 
 11. Check if initial seeding of data happens correctly. 
 12. check if importing of new rows of claims happens correctly. 
+13. remove which LLM model was used label, un needed for analysts to work with 
+
+
+testing of business rules, data security and other business rules, remove notes being added to the LLM call for the claim summary ,
+check the API design and see if the status codes returned are correct 
+
+the windows starts from denial_received_date
+
+
+
+
+1. 
+"The files come from different hospital systems, and they are not clean. Finding the problems and deciding how to handle them is part of the challenge. Write down what you found and what you decided." -- null handling should be done. 
+
+2. 
+"Deadlines matter most; after that, the money still owed" -- sorting should happen based on deadline and then on the amount of money owed as the second criteria.
+
+3. the importing of data should also be done for payments. with the same above input and backend validation. 
+
+4. the importing of accounts and activities should happen automatically when the seeding (seed.py) is done.
+
+5. 
+Check that data redaction is happening before sending messages to the LLM. The LLM should not receive any patient data, hospital names, payer names, account ids, claim numbers, payment references, analyst names or calendar dates.
+
+6. Manual testing of i. loading of inital data on a blank database, loading on non-blank database 
+                     ii. checking if other LLM models work 
+                     iii. 
