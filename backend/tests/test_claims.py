@@ -118,6 +118,8 @@ BODY = {
     "patient_ref": "PT-9",
     "payer_name": "  Acme   Health ",
     "date_of_service": "2026-07-01",
+    "denial_date": "2026-08-01",
+    "denial_received_date": "2026-08-05",
     "billed_amount": "100.10",
     "expected_amount": 50,
     "status": "in review",
@@ -138,8 +140,8 @@ def test_put_creates_then_updates(auth_client):
 
 
 def test_put_validates(auth_client):
-    assert auth_client.put("/api/claims/H09/1", json={**BODY, "billed_amount": -1}).status_code == 422
-    assert auth_client.put("/api/claims/H09/1", json={**BODY, "status": "Nope"}).status_code == 422
+    assert auth_client.put("/api/claims/H09/1", json={**BODY, "billed_amount": -1}).status_code == 400
+    assert auth_client.put("/api/claims/H09/1", json={**BODY, "status": "Nope"}).status_code == 400
 
 
 def test_claims_require_auth(client):

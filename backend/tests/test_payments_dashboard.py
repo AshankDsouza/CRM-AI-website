@@ -116,7 +116,7 @@ def test_put_payment_rejects_unknown_claim_and_bad_amounts(auth_client):
 
     ok = {**body, "account_id": "H01"}
     for amount in ("0", "-5", "1.005", "abc"):
-        assert auth_client.put("/api/payments/PMT-1", json={**ok, "amount": amount}).status_code == 422
+        assert auth_client.put("/api/payments/PMT-1", json={**ok, "amount": amount}).status_code == 400
     assert auth_client.get("/api/payments").json() == []
 
 

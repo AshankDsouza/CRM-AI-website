@@ -3,7 +3,7 @@ from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, Response, UploadFile, status
 
-from ..claims.normalize import CsvFormatError, normalize_account_id, normalize_claim_number, parse_claims_csv
+from ..claims.normalize import CsvFormatError, parse_claims_csv
 from ..claims.schemas import (
     ActivityCreate,
     ActivityOut,
@@ -18,6 +18,7 @@ from ..database import get_db, utcnow
 from ..models import Activity, Claim, Payment, User
 from ..security import get_current_user
 from ..uploads import read_csv_upload
+from ..validation import ValidClaim, json_body_docs, valid_claim
 
 router = APIRouter(prefix="/api/claims", tags=["claims"], dependencies=[Depends(get_current_user)])
 
@@ -78,19 +79,17 @@ async def import_claims_csv(file: UploadFile, db: sqlite3.Connection = Depends(g
     return result
 
 
-@router.put("/{account_id}/{claim_number}", response_model=ClaimOut)
+@router.put("/{account_id}/{claim_number}", response_model=ClaimOut, openapi_extra=json_body_docs(ClaimIn))
 def put_claim(
     account_id: str,
     claim_number: str,
-    data: ClaimIn,
     response: Response,
+    claim_in: ValidClaim = Depends(valid_claim),
     db: sqlite3.Connection = Depends(get_db),
 ):
-    """Create or update one claim. 201 if created, 200 if updated or unchanged."""
-    acct, number = normalize_account_id(account_id), normalize_claim_number(claim_number)
-    if not acct or not number:
-        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "account_id and claim_number are required")
-    claim, outcome = upsert_claim(db, acct, number, data)
+    """Create or update one claim. 201 if created, 200 if updated or unchanged.
+    400 if the body breaks a validation rule (see app/validation.py)."""
+    claim, outcome = upsert_claim(db, claim_in.account_id, claim_in.claim_number, claim_in.data)
     db.commit()
     response.status_code = status.HTTP_201_CREATED if outcome == "created" else status.HTTP_200_OK
     return to_out(claim, paid_cents(db, claim.id))
