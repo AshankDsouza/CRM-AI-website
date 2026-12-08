@@ -1,5 +1,7 @@
 import type {
+  Payment,
   PaymentFilterOptions,
+  PaymentInput,
   PaymentQuery,
   PaymentRow,
   PaymentsNarrative,
@@ -43,4 +45,9 @@ export function regeneratePaymentsNarrative(q: PaymentQuery, asOf: string): Prom
   const params = toParams(q)
   params.set('as_of', asOf)
   return api<PaymentsNarrative>(`/payments/ai-narrative?${params.toString()}`, { method: 'POST' })
+}
+
+/** Create or update one payment, identified by the payer's reference (e.g. PMT-243161). */
+export function savePayment(reference: string, input: PaymentInput): Promise<Payment> {
+  return api<Payment>(`/payments/${encodeURIComponent(reference)}`, { method: 'PUT', body: input })
 }

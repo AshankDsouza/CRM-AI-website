@@ -4,24 +4,20 @@ import type {
   Claim,
   ClaimStatus,
   ClaimSummary,
-  ImportResult,
+  ClaimInput,
   Payment,
 } from '../types/claims.ts'
 import { api } from './client.ts'
 
 /** Every claim, in priority order: fewest days left to appeal, then most money still owed. */
 export function listClaims(): Promise<Claim[]> {
-  return api<Claim[]>('/claims')
+  return api<Claim[]>('/claims?limit=5000') // the API's maximum
 }
 
-export function importClaimsCsv(file: File): Promise<ImportResult> {
-  return uploadCsv('/claims/import', file)
-}
-
-function uploadCsv(path: string, file: File): Promise<ImportResult> {
-  const form = new FormData()
-  form.append('file', file)
-  return api<ImportResult>(path, { method: 'PUT', body: form })
+/** Create or update one claim (identified by hospital account + claim number). */
+export function saveClaim(accountId: string, claimNumber: string, input: ClaimInput): Promise<Claim> {
+  const path = `/claims/${encodeURIComponent(accountId)}/${encodeURIComponent(claimNumber)}`
+  return api<Claim>(path, { method: 'PUT', body: input })
 }
 
 export function getClaim(claimId: number): Promise<Claim> {

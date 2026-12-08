@@ -8,7 +8,8 @@ from datetime import date
 from decimal import Decimal
 
 from ..database import utcnow
-from ..models import Account, Claim, Payment
+from ..models import Account, Claim
+from ..payments.service import normalize_reference, upsert_payment
 from .normalize import (
     CsvFormatError,
     normalize_account_id,
@@ -102,7 +103,7 @@ def import_payments_csv(db: sqlite3.Connection, text: str) -> ImportResult:
     for line, row in rows:
         errors: list[str] = []
         claim, label = _resolve_claim(row, claims, errors)
-        reference = "".join(row["reference"].split()).upper()  # " pmt-243161" -> "PMT-243161"
+        reference = normalize_reference(row["reference"])  # " pmt-243161" -> "PMT-243161"
         if not reference:
             errors.append("reference is required")
         pay_date = _required_date(row["payment_date"], "payment_date", errors)
@@ -140,25 +141,10 @@ def import_payments_csv(db: sqlite3.Connection, text: str) -> ImportResult:
 
     created = updated = unchanged = 0
     for p in by_ref.values():
-        row = db.execute("SELECT * FROM payments WHERE reference = ?", (p.reference,)).fetchone()
-        if row is None:
-            db.execute(
-                "INSERT INTO payments (claim_id, payment_date, amount_cents, reference, created_at) VALUES (?, ?, ?, ?, ?)",
-                (p.claim_id, p.payment_date, p.amount_cents, p.reference, utcnow()),
-            )
-            created += 1
-            continue
-        existing = Payment(**row)
-        if (existing.claim_id, existing.payment_date, existing.amount_cents) == (
-            p.claim_id, p.payment_date, p.amount_cents,
-        ):
-            unchanged += 1
-        else:
-            db.execute(
-                "UPDATE payments SET claim_id = ?, payment_date = ?, amount_cents = ? WHERE id = ?",
-                (p.claim_id, p.payment_date, p.amount_cents, existing.id),
-            )
-            updated += 1
+        _, outcome = upsert_payment(db, p.reference, p.claim_id, p.payment_date, p.amount_cents)
+        created += outcome == "created"
+        updated += outcome == "updated"
+        unchanged += outcome == "unchanged"
 
     return ImportResult(total_rows=len(rows), created=created, updated=updated, unchanged=unchanged,
                         skipped=skipped, duplicates_merged=merged, issues=issues.sorted())

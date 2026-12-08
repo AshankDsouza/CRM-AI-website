@@ -1,13 +1,23 @@
 import sqlite3
 from datetime import date
 
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from ..ai.llm import ChatClient, LLMError, get_chat_client
 from ..ai.narrative import PaymentsNarrativeOut, narrate_payments
 from ..database import get_db
-from ..payments.schemas import PaymentFilterOptions, PaymentRow, PaymentsSummary
-from ..payments.service import PaymentFilters, filter_options, query_payments, summarize
+from ..claims.normalize import normalize_account_id, normalize_claim_number
+from ..claims.schemas import PaymentOut
+from ..claims.service import payment_out, to_cents
+from ..payments.schemas import PaymentFilterOptions, PaymentIn, PaymentRow, PaymentsSummary
+from ..payments.service import (
+    PaymentFilters,
+    filter_options,
+    normalize_reference,
+    query_payments,
+    summarize,
+    upsert_payment,
+)
 from ..security import get_current_user
 
 router = APIRouter(prefix="/api/payments", tags=["payments"], dependencies=[Depends(get_current_user)])
@@ -79,3 +89,22 @@ def regenerate_payments_ai_narrative(
 def payments_filter_options(db: sqlite3.Connection = Depends(get_db)):
     return filter_options(db)
 
+
+
+@router.put("/{reference}", response_model=PaymentOut)
+def put_payment(reference: str, data: PaymentIn, response: Response, db: sqlite3.Connection = Depends(get_db)):
+    """Record one payment, identified by the payer's reference. 201 if created, 200 if updated or unchanged.
+    The payment must be for a claim that is already in the system."""
+    ref = normalize_reference(reference)
+    if not ref:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "reference is required")
+    acct, number = normalize_account_id(data.account_id), normalize_claim_number(data.claim_number)
+    claim = db.execute(
+        "SELECT id FROM claims WHERE account_id = ? AND claim_number = ?", (acct, number)
+    ).fetchone()
+    if claim is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"No claim {acct}/{number} exists; import the claim first")
+    payment, outcome = upsert_payment(db, ref, claim["id"], data.payment_date, to_cents(data.amount))
+    db.commit()
+    response.status_code = status.HTTP_201_CREATED if outcome == "created" else status.HTTP_200_OK
+    return payment_out(payment)

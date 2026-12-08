@@ -13,9 +13,20 @@ When working in a company, I would of course reach out to the product manager, e
 
 ## 2. How to handle files that are not clean
 
-If a particular field is missing or null, I have decided to keep the row and set the field to a placeholder value. For example, if the payer_name is missing I will set it to "Unknown Payer". This is because the analysts will still want to see the claim and work on it, even if some fields are missing. This way, the analyst also knows that something went wrong and some of the information is missing and can take appropriate action. 
+There were a lot of data anamolies in the data files like:
+i. duplicate claims
+ii. duplicate payments
+iii. claims have denial date before service date which is a major business rule violation 
+iv. claims which have no denial date
+v. claims and payments have inconsistent date formats
+vi. claims has two row with blank payer name
+vii. incosistent amount formatting 
 
-When working in a company, I would reach out to the Product Manager, Analyststs or whoever knows these details and make the correct fix to incorrect or unclean data. 
+The way I would handle this would be to have it caught in the frontend input validation first and then as second layer there should be a backend validation which sends a 400 Bad Request response if the data was invalid or inconsistent with some anamoly. 
+
+This way, the analyst can verify and correct the data before it is inserted into the database. 
+
+When working in a company, I would reach out to the Product Manager, Analyststs or whoever knows these details and make the correct fix to incorrect or unclean data as per the company process and practices. 
 
 ## 3. Priority listing of claims on the home page
 

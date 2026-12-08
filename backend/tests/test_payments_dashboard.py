@@ -80,3 +80,46 @@ def test_filter_options(loaded):
 def test_dashboard_requires_auth(client):
     for path in ("/api/payments", "/api/payments/summary", "/api/payments/filter-options", "/api/accounts"):
         assert client.get(path).status_code == 401
+
+
+# --- saving one payment (PUT /api/payments/{reference}) ------------------------------------
+
+def _one_claim(auth_client):
+    header = ("account_id,claim_number,patient_ref,payer_name,date_of_service,billed_amount,expected_amount,"
+              "denial_date,denial_received_date,denial_reason,status,next_follow_up,created_at\n")
+    row = "H01,1234567,PT-1,Acme Health,2026-07-01,100.00,50.00,2026-08-01,2026-08-05,Coding mismatch,New,2026-12-01,2026-08-06T10:00\n"
+    r = auth_client.put("/api/claims/import", files={"file": ("c.csv", (header + row).encode(), "text/csv")})
+    assert r.status_code == 200
+    return auth_client.get("/api/claims").json()[0]
+
+
+def test_put_payment_creates_then_updates_by_reference(auth_client):
+    claim = _one_claim(auth_client)
+    body = {"account_id": "h01", "claim_number": "0001234567", "payment_date": "2026-11-20", "amount": "30.00"}
+
+    r = auth_client.put("/api/payments/ pmt-1", json=body)
+    assert r.status_code == 201
+    assert (r.json()["reference"], r.json()["amount"], r.json()["claim_id"]) == ("PMT-1", 30.0, claim["id"])
+
+    assert auth_client.put("/api/payments/PMT-1", json=body).status_code == 200  # same again: unchanged
+    r = auth_client.put("/api/payments/PMT-1", json={**body, "amount": "45.50"})
+    assert r.status_code == 200 and r.json()["amount"] == 45.5
+    assert [p["amount"] for p in auth_client.get(f"/api/claims/{claim['id']}/payments").json()] == [45.5]
+    assert auth_client.get(f"/api/claims/{claim['id']}").json()["outstanding"] == 4.5
+
+
+def test_put_payment_rejects_unknown_claim_and_bad_amounts(auth_client):
+    _one_claim(auth_client)
+    body = {"account_id": "H02", "claim_number": "1234567", "payment_date": "2026-11-20", "amount": "30.00"}
+    r = auth_client.put("/api/payments/PMT-1", json=body)
+    assert r.status_code == 422 and "No claim H02/1234567" in r.json()["detail"]
+
+    ok = {**body, "account_id": "H01"}
+    for amount in ("0", "-5", "1.005", "abc"):
+        assert auth_client.put("/api/payments/PMT-1", json={**ok, "amount": amount}).status_code == 422
+    assert auth_client.get("/api/payments").json() == []
+
+
+def test_put_payment_requires_auth(client):
+    body = {"account_id": "H01", "claim_number": "1", "payment_date": "2026-11-20", "amount": "1.00"}
+    assert client.put("/api/payments/PMT-1", json=body).status_code == 401

@@ -4,6 +4,10 @@ import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Literal
+
+from ..database import utcnow
+from ..models import Payment
 
 from .schemas import (
     HospitalOption,
@@ -30,6 +34,36 @@ class PaymentFilters:
 
     def with_dates(self, start: date | None, end: date | None) -> "PaymentFilters":
         return PaymentFilters(start, end, self.account_id, self.payer)
+
+
+def normalize_reference(raw: str) -> str:
+    """The payer's payment id: " pmt-243161" -> "PMT-243161"."""
+    return "".join(raw.split()).upper()
+
+
+def upsert_payment(
+    db: sqlite3.Connection, reference: str, claim_id: int, payment_date: date, amount_cents: int
+) -> tuple[Payment, Literal["created", "updated", "unchanged"]]:
+    """Create the payment, or overwrite it if a payment with this reference exists. Does not commit."""
+    row = db.execute("SELECT * FROM payments WHERE reference = ?", (reference,)).fetchone()
+    if row is None:
+        new = db.execute(
+            """
+            INSERT INTO payments (claim_id, payment_date, amount_cents, reference, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            RETURNING *
+            """,
+            (claim_id, payment_date, amount_cents, reference, utcnow()),
+        ).fetchone()
+        return Payment(**new), "created"
+    existing = Payment(**row)
+    if (existing.claim_id, existing.payment_date, existing.amount_cents) == (claim_id, payment_date, amount_cents):
+        return existing, "unchanged"
+    updated = db.execute(
+        "UPDATE payments SET claim_id = ?, payment_date = ?, amount_cents = ? WHERE id = ? RETURNING *",
+        (claim_id, payment_date, amount_cents, existing.id),
+    ).fetchone()
+    return Payment(**updated), "updated"
 
 
 # A filter left as NULL matches everything: "(:start IS NULL OR ...)".

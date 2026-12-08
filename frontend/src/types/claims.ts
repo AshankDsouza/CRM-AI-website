@@ -26,21 +26,44 @@ export interface Claim {
   updated_at: IsoDateTime
 }
 
-export interface ImportIssue {
-  line: number
-  claim: string | null
-  level: 'error' | 'warning'
-  message: string
+/** One claim from an uploaded file, as the review form shows it. Every value is text. */
+export interface ClaimDraftValues {
+  account_id: string
+  claim_number: string
+  patient_ref: string
+  payer_name: string
+  date_of_service: IsoDate | ''
+  billed_amount: string
+  expected_amount: string
+  denial_date: IsoDate | ''
+  denial_received_date: IsoDate | ''
+  denial_reason: string
+  status: string
+  next_follow_up: IsoDate | ''
+  created_at: string
 }
 
-export interface ImportResult {
-  total_rows: number
-  created: number
-  updated: number
-  unchanged: number
-  skipped: number
-  duplicates_merged: number
-  issues: ImportIssue[]
+export interface ClaimDraft {
+  /** Line in the uploaded file. */
+  line: number
+  values: ClaimDraftValues
+  /** What was changed automatically, in plain words, so the analyst can check it. */
+  fixes: string[]
+}
+
+/** Body of PUT /api/claims/{account_id}/{claim_number}. */
+export interface ClaimInput {
+  patient_ref: string
+  payer_name: string
+  date_of_service: IsoDate
+  billed_amount: string
+  expected_amount: string
+  denial_date: IsoDate | null
+  denial_received_date: IsoDate | null
+  denial_reason: string | null
+  status: ClaimStatus
+  next_follow_up: IsoDate | null
+  created_at: string | null
 }
 
 export const ALL_STATUSES = 'All' as const

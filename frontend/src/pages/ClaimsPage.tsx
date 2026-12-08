@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import ClaimsTable from '../components/ClaimsTable.tsx'
-import DataImport from '../components/DataImport.tsx'
+import ClaimImport from '../components/import/ClaimImport.tsx'
 import { useClaims } from '../hooks/useClaims.ts'
 
 export default function ClaimsPage() {
@@ -11,7 +11,7 @@ export default function ClaimsPage() {
   return (
     <>
       <h1>Claim management</h1>
-      <DataImport onImported={() => setVersion((v) => v + 1)} />
+      <ClaimImport onImported={() => setVersion((v) => v + 1)} />
       {error && (
         <div className="error" role="alert">
           {error}

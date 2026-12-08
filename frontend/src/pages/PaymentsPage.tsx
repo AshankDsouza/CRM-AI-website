@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { getPaymentFilterOptions, getPaymentsSummary, listPayments } from '../api/payments.ts'
+import PaymentImport from '../components/import/PaymentImport.tsx'
 import AiNarrative from '../components/payments/AiNarrative.tsx'
 import PaymentsFilters, { type FilterValues } from '../components/payments/PaymentsFilters.tsx'
 import PaymentsTable from '../components/payments/PaymentsTable.tsx'
@@ -30,7 +31,9 @@ export default function PaymentsPage() {
   const resolved = resolveRange(values.range, values.from, values.to, today)
   const { start, end } = resolved
   const { hospital, payer } = values
-  const queryKey = [start ?? '', end ?? '', hospital, payer, today].join('|')
+  // Bumped after an import so the dashboard reloads with the new payments.
+  const [version, setVersion] = useState<number>(0)
+  const queryKey = [start ?? '', end ?? '', hospital, payer, today, version].join('|')
 
   const [options, setOptions] = useState<PaymentFilterOptions | null>(null)
   const [loaded, setLoaded] = useState<Loaded | null>(null)
@@ -98,6 +101,7 @@ export default function PaymentsPage() {
   return (
     <>
       <h1>Payments</h1>
+      <PaymentImport onImported={() => setVersion((v) => v + 1)} />
       {!rangeInvalid && (
         <AiNarrative start={start} end={end} accountId={hospital} payer={payer} asOf={today} rangeText={rangeText} />
       )}
