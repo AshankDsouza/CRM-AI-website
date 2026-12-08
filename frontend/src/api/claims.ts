@@ -9,12 +9,9 @@ import type {
 } from '../types/claims.ts'
 import { api } from './client.ts'
 
-/** Claims in priority order (oldest denial_date first). Omit `status` for all statuses. */
-export function listClaims(status?: ClaimStatus): Promise<Claim[]> {
-  const params = new URLSearchParams()
-  if (status !== undefined) params.set('status', status)
-  const qs = params.toString()
-  return api<Claim[]>(qs ? `/claims?${qs}` : '/claims')
+/** Every claim, in priority order: fewest days left to appeal, then most money still owed. */
+export function listClaims(): Promise<Claim[]> {
+  return api<Claim[]>('/claims')
 }
 
 export function importClaimsCsv(file: File): Promise<ImportResult> {

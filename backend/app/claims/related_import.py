@@ -2,14 +2,13 @@
 
 import hashlib
 import re
+import sqlite3
 from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
-from ..models import Activity, Claim, Payment
+from ..database import utcnow
+from ..models import Account, Claim, Payment
 from .normalize import (
     CsvFormatError,
     normalize_account_id,
@@ -26,16 +25,17 @@ ACTIVITY_COLUMNS = ("account_id", "claim_number", "activity_date", "type", "auth
 
 
 class _ClaimLookup:
-    def __init__(self, db: Session) -> None:
+    def __init__(self, db: sqlite3.Connection) -> None:
         self._db = db
         self._cache: dict[tuple[str, str], Claim | None] = {}
 
     def get(self, account_id: str, claim_number: str) -> Claim | None:
         key = (account_id, claim_number)
         if key not in self._cache:
-            self._cache[key] = self._db.scalar(
-                select(Claim).where(Claim.account_id == account_id, Claim.claim_number == claim_number)
-            )
+            row = self._db.execute(
+                "SELECT * FROM claims WHERE account_id = ? AND claim_number = ?", (account_id, claim_number)
+            ).fetchone()
+            self._cache[key] = Claim(**row) if row else None
         return self._cache[key]
 
 
@@ -91,7 +91,7 @@ class _PaymentRow:
     reference: str
 
 
-def import_payments_csv(db: Session, text: str) -> ImportResult:
+def import_payments_csv(db: sqlite3.Connection, text: str) -> ImportResult:
     rows = read_csv_rows(text, PAYMENT_COLUMNS)
     if not rows:
         raise CsvFormatError("The file has no data rows")
@@ -140,19 +140,25 @@ def import_payments_csv(db: Session, text: str) -> ImportResult:
 
     created = updated = unchanged = 0
     for p in by_ref.values():
-        existing = db.scalar(select(Payment).where(Payment.reference == p.reference))
-        if existing is None:
-            db.add(Payment(claim_id=p.claim_id, payment_date=p.payment_date,
-                           amount_cents=p.amount_cents, reference=p.reference))
+        row = db.execute("SELECT * FROM payments WHERE reference = ?", (p.reference,)).fetchone()
+        if row is None:
+            db.execute(
+                "INSERT INTO payments (claim_id, payment_date, amount_cents, reference, created_at) VALUES (?, ?, ?, ?, ?)",
+                (p.claim_id, p.payment_date, p.amount_cents, p.reference, utcnow()),
+            )
             created += 1
-        elif (existing.claim_id, existing.payment_date, existing.amount_cents) == (
+            continue
+        existing = Payment(**row)
+        if (existing.claim_id, existing.payment_date, existing.amount_cents) == (
             p.claim_id, p.payment_date, p.amount_cents,
         ):
             unchanged += 1
         else:
-            existing.claim_id, existing.payment_date, existing.amount_cents = p.claim_id, p.payment_date, p.amount_cents
+            db.execute(
+                "UPDATE payments SET claim_id = ?, payment_date = ?, amount_cents = ? WHERE id = ?",
+                (p.claim_id, p.payment_date, p.amount_cents, existing.id),
+            )
             updated += 1
-    db.flush()
 
     return ImportResult(total_rows=len(rows), created=created, updated=updated, unchanged=unchanged,
                         skipped=skipped, duplicates_merged=merged, issues=issues.sorted())
@@ -178,7 +184,7 @@ def activity_import_key(claim_id: int, d: date, t: ActivityType, author: str, no
     return hashlib.sha256(f"{claim_id}|{d.isoformat()}|{t.value}|{author}|{note}".encode()).hexdigest()
 
 
-def import_activities_csv(db: Session, text: str) -> ImportResult:
+def import_activities_csv(db: sqlite3.Connection, text: str) -> ImportResult:
     """Activities have no id in the CSV, so a row is identified by a hash of its content.
     Re-importing the same file creates nothing new. Imported entries are read-only in the app."""
     rows = read_csv_rows(text, ACTIVITY_COLUMNS)
@@ -220,13 +226,17 @@ def import_activities_csv(db: Session, text: str) -> ImportResult:
         if expected is not None:
             issues.warning(line, label, f"type is '{act_type.value}' but the note reads like {expected.value.lower()}")
 
-        if db.scalar(select(Activity.id).where(Activity.import_key == key)) is not None:
+        if db.execute("SELECT 1 FROM activities WHERE import_key = ?", (key,)).fetchone():
             unchanged += 1
             continue
-        db.add(Activity(claim_id=claim.id, activity_date=act_date, type=act_type.value,
-                        author=author, user_id=None, note=note, import_key=key))
+        db.execute(
+            """
+            INSERT INTO activities (claim_id, activity_date, type, author, user_id, note, import_key, created_at)
+            VALUES (?, ?, ?, ?, NULL, ?, ?, ?)
+            """,
+            (claim.id, act_date, act_type.value, author, note, key, utcnow()),
+        )
         created += 1
-    db.flush()
 
     return ImportResult(total_rows=len(rows), created=created, updated=0, unchanged=unchanged,
                         skipped=skipped, duplicates_merged=merged, issues=issues.sorted())
@@ -237,10 +247,8 @@ def import_activities_csv(db: Session, text: str) -> ImportResult:
 ACCOUNT_COLUMNS = ("account_id", "hospital_name", "city", "state")
 
 
-def import_accounts_csv(db: Session, text: str) -> ImportResult:
+def import_accounts_csv(db: sqlite3.Connection, text: str) -> ImportResult:
     """Upsert hospitals by account_id."""
-    from ..models import Account  # local import keeps the module header focused on claims data
-
     rows = read_csv_rows(text, ACCOUNT_COLUMNS)
     if not rows:
         raise CsvFormatError("The file has no data rows")
@@ -266,15 +274,22 @@ def import_accounts_csv(db: Session, text: str) -> ImportResult:
 
     created = updated = unchanged = 0
     for acct, (_, name, city, state) in latest.items():
-        existing = db.get(Account, acct)
-        if existing is None:
-            db.add(Account(account_id=acct, hospital_name=name, city=city, state=state))
+        row = db.execute("SELECT * FROM accounts WHERE account_id = ?", (acct,)).fetchone()
+        if row is None:
+            db.execute(
+                "INSERT INTO accounts (account_id, hospital_name, city, state) VALUES (?, ?, ?, ?)",
+                (acct, name, city, state),
+            )
             created += 1
-        elif (existing.hospital_name, existing.city, existing.state) == (name, city, state):
+            continue
+        existing = Account(**row)
+        if (existing.hospital_name, existing.city, existing.state) == (name, city, state):
             unchanged += 1
         else:
-            existing.hospital_name, existing.city, existing.state = name, city, state
+            db.execute(
+                "UPDATE accounts SET hospital_name = ?, city = ?, state = ? WHERE account_id = ?",
+                (name, city, state, acct),
+            )
             updated += 1
-    db.flush()
     return ImportResult(total_rows=len(rows), created=created, updated=updated, unchanged=unchanged,
                         skipped=skipped, duplicates_merged=merged, issues=issues.sorted())

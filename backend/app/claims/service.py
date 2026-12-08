@@ -1,10 +1,9 @@
-from datetime import datetime, timezone
+import sqlite3
+from datetime import datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Literal
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
-
+from ..database import utcnow
 from ..models import Activity, Claim, Payment, User
 from .normalize import ParsedRow
 from .schemas import ActivityOut, ActivityType, ClaimIn, ClaimOut, ImportIssue, ImportResult, PaymentOut
@@ -16,7 +15,15 @@ def to_cents(amount: Decimal) -> int:
     return int((amount * 100).quantize(Decimal("1"), rounding=ROUND_HALF_UP))
 
 
-def to_out(c: Claim) -> ClaimOut:
+def paid_cents(db: sqlite3.Connection, claim_id: int) -> int:
+    """Total of the payments received for one claim (0 if none)."""
+    return db.execute(
+        "SELECT COALESCE(SUM(amount_cents), 0) FROM payments WHERE claim_id = ?", (claim_id,)
+    ).fetchone()[0]
+
+
+def to_out(c: Claim, paid: int) -> ClaimOut:
+    """`paid` is the claim's total payments in cents (see paid_cents)."""
     return ClaimOut(
         id=c.id,
         account_id=c.account_id,
@@ -26,6 +33,7 @@ def to_out(c: Claim) -> ClaimOut:
         date_of_service=c.date_of_service,
         billed_amount=c.billed_amount_cents / 100,
         expected_amount=c.expected_amount_cents / 100,
+        outstanding=(c.expected_amount_cents - paid) / 100,
         denial_date=c.denial_date,
         denial_received_date=c.denial_received_date,
         denial_reason=c.denial_reason,
@@ -49,7 +57,42 @@ def activity_out(a: Activity, viewer: User) -> ActivityOut:
     )
 
 
-def upsert_claim(db: Session, account_id: str, claim_number: str, data: ClaimIn) -> tuple[Claim, UpsertOutcome]:
+INSERT_CLAIM = """
+INSERT INTO claims (
+    account_id, claim_number, patient_ref, payer_name, date_of_service,
+    billed_amount_cents, expected_amount_cents, denial_date, denial_received_date,
+    denial_reason, status, next_follow_up, created_at, updated_at
+) VALUES (
+    :account_id, :claim_number, :patient_ref, :payer_name, :date_of_service,
+    :billed_amount_cents, :expected_amount_cents, :denial_date, :denial_received_date,
+    :denial_reason, :status, :next_follow_up, :created_at, :updated_at
+)
+RETURNING *
+"""
+
+# created_at is only replaced when the new version has one.
+UPDATE_CLAIM = """
+UPDATE claims SET
+    patient_ref = :patient_ref,
+    payer_name = :payer_name,
+    date_of_service = :date_of_service,
+    billed_amount_cents = :billed_amount_cents,
+    expected_amount_cents = :expected_amount_cents,
+    denial_date = :denial_date,
+    denial_received_date = :denial_received_date,
+    denial_reason = :denial_reason,
+    status = :status,
+    next_follow_up = :next_follow_up,
+    created_at = COALESCE(:created_at, created_at),
+    updated_at = :updated_at
+WHERE id = :id
+RETURNING *
+"""
+
+
+def upsert_claim(
+    db: sqlite3.Connection, account_id: str, claim_number: str, data: ClaimIn
+) -> tuple[Claim, UpsertOutcome]:
     """Create the claim, or overwrite it if (account_id, claim_number) exists. Does not commit."""
     fields: dict[str, object] = {
         "patient_ref": data.patient_ref,
@@ -63,31 +106,27 @@ def upsert_claim(db: Session, account_id: str, claim_number: str, data: ClaimIn)
         "status": data.status.value,
         "next_follow_up": data.next_follow_up,
     }
-    if data.created_at is not None:
-        fields["created_at"] = data.created_at
+    now = utcnow()
+    row = db.execute(
+        "SELECT * FROM claims WHERE account_id = ? AND claim_number = ?", (account_id, claim_number)
+    ).fetchone()
 
-    claim = db.scalar(
-        select(Claim).where(Claim.account_id == account_id, Claim.claim_number == claim_number)
-    )
-    now = datetime.now(timezone.utc)
+    if row is None:
+        created_at = data.created_at or now.replace(tzinfo=None)
+        new = db.execute(INSERT_CLAIM, {
+            **fields, "account_id": account_id, "claim_number": claim_number,
+            "created_at": created_at, "updated_at": now,
+        }).fetchone()
+        return Claim(**new), "created"
 
-    if claim is None:
-        fields.setdefault("created_at", now.replace(tzinfo=None))
-        claim = Claim(account_id=account_id, claim_number=claim_number, updated_at=now, **fields)
-        db.add(claim)
-        db.flush()
-        return claim, "created"
-
-    changed = False
-    for name, value in fields.items():
-        if getattr(claim, name) != value:
-            setattr(claim, name, value)
-            changed = True
+    claim = Claim(**row)
+    changed = any(getattr(claim, name) != value for name, value in fields.items())
+    if data.created_at is not None and claim.created_at != data.created_at:
+        changed = True
     if not changed:
         return claim, "unchanged"
-    claim.updated_at = now
-    db.flush()
-    return claim, "updated"
+    updated = db.execute(UPDATE_CLAIM, {**fields, "id": claim.id, "created_at": data.created_at, "updated_at": now}).fetchone()
+    return Claim(**updated), "updated"
 
 
 def _dedupe(rows: list[ParsedRow], issues: list[ImportIssue]) -> tuple[list[ParsedRow], int]:
@@ -116,7 +155,7 @@ def _dedupe(rows: list[ParsedRow], issues: list[ImportIssue]) -> tuple[list[Pars
     return [r for r in rows if r.errors or id(r) in keep_ids], merged
 
 
-def import_rows(db: Session, rows: list[ParsedRow]) -> ImportResult:
+def import_rows(db: sqlite3.Connection, rows: list[ParsedRow]) -> ImportResult:
     issues: list[ImportIssue] = []
     to_apply, merged = _dedupe(rows, issues)
     counts: dict[UpsertOutcome, int] = {"created": 0, "updated": 0, "unchanged": 0}

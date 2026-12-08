@@ -9,18 +9,16 @@ Usage (from backend/):  .venv/bin/python -m app.seed
 The CSV folder defaults to <repo>/data; set SEED_DATA_DIR to use another one (Docker mounts it at /seed-data).
 """
 import os
+import sqlite3
 from collections.abc import Callable
+from contextlib import closing
 from pathlib import Path
-
-from sqlalchemy import func, select
-from sqlalchemy.orm import Session
 
 from .claims.normalize import CsvFormatError, parse_claims_csv
 from .claims.related_import import import_accounts_csv, import_activities_csv, import_payments_csv
 from .claims.schemas import ImportResult
 from .claims.service import import_rows
-from .database import Base, SessionLocal, engine
-from .models import Account, Activity, Claim, Payment, User
+from .database import connect, init_db, utcnow
 from .security import hash_password
 
 DEMO_USERS = [
@@ -30,40 +28,44 @@ DEMO_USERS = [
 DEFAULT_DATA_DIR = Path(__file__).resolve().parents[2] / "data"
 
 
-def _import_claims(db: Session, text: str) -> ImportResult:
+def _import_claims(db: sqlite3.Connection, text: str) -> ImportResult:
     return import_rows(db, parse_claims_csv(text))
 
 
 # Order matters: payments and activities attach to existing claims.
-SEED_FILES: list[tuple[str, type, Callable[[Session, str], ImportResult]]] = [
-    ("accounts.csv", Account, import_accounts_csv),
-    ("claims.csv", Claim, _import_claims),
-    ("payments.csv", Payment, import_payments_csv),
-    ("activities.csv", Activity, import_activities_csv),
+# (file, table it fills, loader)
+SEED_FILES: list[tuple[str, str, Callable[[sqlite3.Connection, str], ImportResult]]] = [
+    ("accounts.csv", "accounts", import_accounts_csv),
+    ("claims.csv", "claims", _import_claims),
+    ("payments.csv", "payments", import_payments_csv),
+    ("activities.csv", "activities", import_activities_csv),
 ]
 
 
-def seed_users(db: Session) -> None:
+def seed_users(db: sqlite3.Connection) -> None:
     for u in DEMO_USERS:
-        if db.scalar(select(User).where(User.email == u["email"])):
+        if db.execute("SELECT 1 FROM users WHERE email = ?", (u["email"],)).fetchone():
             print(f"exists:  {u['email']}")
             continue
-        db.add(User(email=u["email"], full_name=u["full_name"], hashed_password=hash_password(u["password"])))
+        db.execute(
+            "INSERT INTO users (email, full_name, hashed_password, created_at) VALUES (?, ?, ?, ?)",
+            (u["email"], u["full_name"], hash_password(u["password"]), utcnow()),
+        )
         print(f"created: {u['email']}")
     db.commit()
 
 
-def seed_data(db: Session, data_dir: Path) -> None:
+def seed_data(db: sqlite3.Connection, data_dir: Path) -> None:
     if not data_dir.is_dir():
         print(f"no data folder at {data_dir}: skipping sample data")
         return
-    for filename, model, load in SEED_FILES:
+    for filename, table, load in SEED_FILES:
         path = data_dir / filename
-        table = model.__tablename__
         if not path.is_file():
             print(f"skipped: {table} ({filename} not found)")
             continue
-        if db.scalar(select(func.count()).select_from(model)):
+        # table comes from SEED_FILES above, never from input, so it is safe to put in the SQL.
+        if db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]:
             print(f"skipped: {table} (already has data)")
             continue
         try:
@@ -82,9 +84,9 @@ def seed_data(db: Session, data_dir: Path) -> None:
 
 
 def seed() -> None:
-    Base.metadata.create_all(bind=engine)
     data_dir = Path(os.getenv("SEED_DATA_DIR") or DEFAULT_DATA_DIR)
-    with SessionLocal() as db:
+    with closing(connect()) as db:
+        init_db(db)
         seed_users(db)
         seed_data(db, data_dir)
 

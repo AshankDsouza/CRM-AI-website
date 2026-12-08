@@ -150,20 +150,28 @@ def test_claims_require_auth(client):
 
 # --- listing: filter + priority order ----------------------------------------------------
 
-def test_list_filters_by_status_and_orders_by_denial_date(auth_client):
+def test_list_returns_every_claim_ordered_by_denial_received_date(auth_client):
     upload(auth_client, SAMPLE_CSV.read_text())
-
-    new = auth_client.get("/api/claims", params={"status": "New"}).json()
-    assert new and all(c["status"] == "New" for c in new)
-    dates = [c["denial_date"] for c in new if c["denial_date"]]
-    assert dates == sorted(dates)  # oldest denial first = highest priority
-
-    both = auth_client.get("/api/claims", params=[("status", "Paid"), ("status", "Appealed")]).json()
-    assert {c["status"] for c in both} == {"Paid", "Appealed"}
 
     everything = auth_client.get("/api/claims").json()
     assert len(everything) == 63
-    assert auth_client.get("/api/claims", params={"status": "Bogus"}).status_code == 422
+    received = [c["denial_received_date"] for c in everything if c["denial_received_date"]]
+    assert received == sorted(received)  # oldest letter = fewest days left to appeal = highest priority
+
+
+def test_same_deadline_ties_broken_by_most_money_still_owed(auth_client, load_csv):
+    """Same received date: the claim with more money outstanding comes first. Outstanding counts payments,
+    so a big claim that is mostly paid ranks below a smaller unpaid one."""
+    big = ROW.replace("1234567", "1111111").replace(",50.00,", ",900.00,")    # expects $900
+    small = ROW.replace("1234567", "2222222").replace(",50.00,", ",300.00,")  # expects $300, unpaid
+    upload(auth_client, HEADER + big + small)
+    assert [c["claim_number"] for c in auth_client.get("/api/claims").json()] == ["1111111", "2222222"]
+
+    load_csv("payments", "account_id,claim_number,payment_date,amount,reference\n"
+                         "H01,1111111,2026-11-20,800.00,PMT-1\n")  # $100 still owed on the big claim
+    claims = auth_client.get("/api/claims").json()
+    assert [(c["claim_number"], c["outstanding"]) for c in claims] == [("2222222", 300.0), ("1111111", 100.0)]
+    assert auth_client.get(f"/api/claims/{claims[1]['id']}").json()["outstanding"] == 100.0
 
 
 def test_claims_without_denial_date_sort_last(auth_client):

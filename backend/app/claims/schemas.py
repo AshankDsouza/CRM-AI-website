@@ -78,6 +78,7 @@ class ClaimOut(BaseModel):
     date_of_service: date
     billed_amount: float
     expected_amount: float
+    outstanding: float = Field(description="expected_amount minus the payments received so far")
     denial_date: date | None
     denial_received_date: date | None
     denial_reason: str | None

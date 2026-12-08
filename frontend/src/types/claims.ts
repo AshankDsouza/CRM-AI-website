@@ -15,6 +15,8 @@ export interface Claim {
   date_of_service: IsoDate
   billed_amount: number
   expected_amount: number
+  /** expected_amount minus the payments received so far */
+  outstanding: number
   denial_date: IsoDate | null
   denial_received_date: IsoDate | null
   denial_reason: string | null
@@ -43,16 +45,16 @@ export interface ImportResult {
 
 export const ALL_STATUSES = 'All' as const
 export type StatusFilter = ClaimStatus | typeof ALL_STATUSES
-export const DEFAULT_STATUS_FILTER: StatusFilter = 'New'
 
 export function isClaimStatus(value: string): value is ClaimStatus {
   return (CLAIM_STATUSES as readonly string[]).includes(value)
 }
 
-export function parseStatusFilter(value: string | null): StatusFilter {
+/** Read a status filter from the URL; anything missing or unknown falls back to `fallback`. */
+export function parseStatusFilter(value: string | null, fallback: StatusFilter): StatusFilter {
   if (value === ALL_STATUSES) return ALL_STATUSES
   if (value !== null && isClaimStatus(value)) return value
-  return DEFAULT_STATUS_FILTER
+  return fallback
 }
 
 export interface Payment {

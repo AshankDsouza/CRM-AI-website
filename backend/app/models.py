@@ -1,120 +1,85 @@
-from datetime import date, datetime, timezone
+"""One plain dataclass per table, so the rest of the code can write claim.status instead of row["status"].
 
-from sqlalchemy import Date, DateTime, ForeignKey, Integer, String, Text, UniqueConstraint
-from sqlalchemy.orm import Mapped, mapped_column
+Field names match the column names in schema.sql, so a row from `SELECT * FROM claims` becomes a
+Claim with `Claim(**row)`. Dates and datetimes arrive already parsed (see database.py).
+"""
 
-from .database import Base
-
-
-class User(Base):
-    __tablename__ = "users"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    email: Mapped[str] = mapped_column(String(255), unique=True, index=True)
-    full_name: Mapped[str] = mapped_column(String(255))
-    hashed_password: Mapped[str] = mapped_column(String(255))
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
-    )
+from dataclasses import dataclass
+from datetime import date, datetime
 
 
-class Claim(Base):
-    """A denied/at-risk insurance claim. Identified by (account_id, claim_number)."""
-
-    __tablename__ = "claims"
-    __table_args__ = (UniqueConstraint("account_id", "claim_number", name="uq_claim_account_number"),)
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    account_id: Mapped[str] = mapped_column(String(32), index=True)
-    claim_number: Mapped[str] = mapped_column(String(64), index=True)
-    patient_ref: Mapped[str] = mapped_column(String(64))
-    payer_name: Mapped[str | None] = mapped_column(String(255))
-    date_of_service: Mapped[date] = mapped_column(Date)
-    # Money is stored as integer cents to avoid float rounding.
-    billed_amount_cents: Mapped[int] = mapped_column(Integer)
-    expected_amount_cents: Mapped[int] = mapped_column(Integer)
-    denial_date: Mapped[date | None] = mapped_column(Date)
-    denial_received_date: Mapped[date | None] = mapped_column(Date)
-    denial_reason: Mapped[str | None] = mapped_column(String(255))
-    status: Mapped[str] = mapped_column(String(32), index=True)
-    next_follow_up: Mapped[date | None] = mapped_column(Date)
-    # created_at comes from the source system (CSV); updated_at is set by this API.
-    created_at: Mapped[datetime] = mapped_column(DateTime)
-    updated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
-    )
+@dataclass
+class User:
+    id: int
+    email: str
+    full_name: str
+    hashed_password: str
+    created_at: datetime
 
 
-class Payment(Base):
-    """A payment received against a claim. `reference` is the payer's unique payment id."""
-
-    __tablename__ = "payments"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id", ondelete="CASCADE"), index=True)
-    payment_date: Mapped[date] = mapped_column(Date)
-    amount_cents: Mapped[int] = mapped_column(Integer)
-    reference: Mapped[str] = mapped_column(String(64), unique=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
-    )
+@dataclass
+class Account:
+    account_id: str
+    hospital_name: str
+    city: str | None
+    state: str | None
 
 
-class Activity(Base):
-    """Work logged on a claim: a call, email, chat or note."""
-
-    __tablename__ = "activities"
-
-    id: Mapped[int] = mapped_column(Integer, primary_key=True)
-    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id", ondelete="CASCADE"), index=True)
-    activity_date: Mapped[date] = mapped_column(Date)
-    type: Mapped[str] = mapped_column(String(16))
-    # Display name. For entries logged in the app, user_id links to the analyst who wrote it;
-    # imported entries have no user_id and are read-only.
-    author: Mapped[str] = mapped_column(String(255))
-    user_id: Mapped[int | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"), index=True)
-    note: Mapped[str] = mapped_column(Text)
-    # Makes CSV re-imports idempotent: a hash of the row's content. NULL for entries made in the app.
-    import_key: Mapped[str | None] = mapped_column(String(64), unique=True)
-    created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
-    )
-    edited_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+@dataclass
+class Claim:
+    id: int
+    account_id: str
+    claim_number: str
+    patient_ref: str
+    payer_name: str | None
+    date_of_service: date
+    billed_amount_cents: int
+    expected_amount_cents: int
+    denial_date: date | None
+    denial_received_date: date | None
+    denial_reason: str | None
+    status: str
+    next_follow_up: date | None
+    created_at: datetime
+    updated_at: datetime
 
 
-class Account(Base):
-    """A hospital (client account). Claims reference it by account_id."""
-
-    __tablename__ = "accounts"
-
-    account_id: Mapped[str] = mapped_column(String(32), primary_key=True)
-    hospital_name: Mapped[str] = mapped_column(String(255))
-    city: Mapped[str | None] = mapped_column(String(128))
-    state: Mapped[str | None] = mapped_column(String(32))
-
-
-class ClaimSummary(Base):
-    """Cached AI summary of a claim. Regenerated when the de-identified input (or model/prompt) changes."""
-
-    __tablename__ = "claim_summaries"
-
-    claim_id: Mapped[int] = mapped_column(ForeignKey("claims.id", ondelete="CASCADE"), primary_key=True)
-    input_hash: Mapped[str] = mapped_column(String(64))
-    model: Mapped[str] = mapped_column(String(255))
-    summary: Mapped[str] = mapped_column(Text)
-    generated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
-    )
+@dataclass
+class Payment:
+    id: int
+    claim_id: int
+    payment_date: date
+    amount_cents: int
+    reference: str
+    created_at: datetime
 
 
-class PaymentsNarrative(Base):
-    """Cached AI narrative of the payments dashboard, keyed by a hash of exactly what the model was given."""
+@dataclass
+class Activity:
+    id: int
+    claim_id: int
+    activity_date: date
+    type: str
+    author: str
+    user_id: int | None
+    note: str
+    import_key: str | None
+    created_at: datetime
+    edited_at: datetime | None
 
-    __tablename__ = "payments_narratives"
 
-    input_hash: Mapped[str] = mapped_column(String(64), primary_key=True)
-    model: Mapped[str] = mapped_column(String(255))
-    narrative: Mapped[str] = mapped_column(Text)
-    generated_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), default=lambda: datetime.now(timezone.utc)
-    )
+@dataclass
+class ClaimSummary:
+    claim_id: int
+    input_hash: str
+    model: str
+    summary: str
+    generated_at: datetime
+
+
+@dataclass
+class PaymentsNarrative:
+    input_hash: str
+    model: str
+    narrative: str
+    generated_at: datetime

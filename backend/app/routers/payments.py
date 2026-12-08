@@ -1,7 +1,7 @@
+import sqlite3
 from datetime import date
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy.orm import Session
 
 from ..ai.llm import ChatClient, LLMError, get_chat_client
 from ..ai.narrative import PaymentsNarrativeOut, narrate_payments
@@ -29,7 +29,7 @@ def payment_filters(
 
 
 @router.get("", response_model=list[PaymentRow])
-def list_payments(f: PaymentFilters = Depends(payment_filters), db: Session = Depends(get_db)):
+def list_payments(f: PaymentFilters = Depends(payment_filters), db: sqlite3.Connection = Depends(get_db)):
     """Payments matching the filters, most recent first."""
     return query_payments(db, f)
 
@@ -38,13 +38,13 @@ def list_payments(f: PaymentFilters = Depends(payment_filters), db: Session = De
 def payments_summary(
     f: PaymentFilters = Depends(payment_filters),
     as_of: date | None = Query(None, description="'Today' for this-month figures; defaults to the server date"),
-    db: Session = Depends(get_db),
+    db: sqlite3.Connection = Depends(get_db),
 ):
     """Money recovered: totals for the range, this month, over time, by hospital and by payer."""
     return summarize(db, f, as_of or date.today())
 
 
-def _narrative(f: PaymentFilters, as_of: date | None, refresh: bool, db: Session, llm: ChatClient):
+def _narrative(f: PaymentFilters, as_of: date | None, refresh: bool, db: sqlite3.Connection, llm: ChatClient):
     today = as_of or date.today()
     try:
         return narrate_payments(db, summarize(db, f, today), f, today, llm, refresh=refresh)
@@ -56,7 +56,7 @@ def _narrative(f: PaymentFilters, as_of: date | None, refresh: bool, db: Session
 def payments_ai_narrative(
     f: PaymentFilters = Depends(payment_filters),
     as_of: date | None = Query(None),
-    db: Session = Depends(get_db),
+    db: sqlite3.Connection = Depends(get_db),
     llm: ChatClient = Depends(get_chat_client),
 ):
     """AI-written narrative of the dashboard for these filters (cached). The model sees only pseudonymised
@@ -68,7 +68,7 @@ def payments_ai_narrative(
 def regenerate_payments_ai_narrative(
     f: PaymentFilters = Depends(payment_filters),
     as_of: date | None = Query(None),
-    db: Session = Depends(get_db),
+    db: sqlite3.Connection = Depends(get_db),
     llm: ChatClient = Depends(get_chat_client),
 ):
     """Always asks the model for a fresh narrative."""
@@ -76,6 +76,6 @@ def regenerate_payments_ai_narrative(
 
 
 @router.get("/filter-options", response_model=PaymentFilterOptions)
-def payments_filter_options(db: Session = Depends(get_db)):
+def payments_filter_options(db: sqlite3.Connection = Depends(get_db)):
     return filter_options(db)
 
