@@ -129,6 +129,6 @@ def test_endpoints_require_auth(client):
 @pytest.mark.parametrize("path", ["/api/payments/import", "/api/activities/import", "/api/accounts/import"])
 def test_only_claims_can_be_uploaded(auth_client, path):
     # No bulk upload for these. (PUT /api/payments/import reaches PUT /api/payments/{reference} with
-    # reference "import", which rejects a file upload because it isn't a payment: 422.)
-    assert upload(auth_client, path, "a,b\n1,2").status_code in (404, 405, 422)
+    # reference "import", which rejects a file upload because its body isn't a JSON payment: 400.)
+    assert upload(auth_client, path, "a,b\n1,2").status_code in (400, 404, 405)
     assert auth_client.get("/api/payments").json() == []
