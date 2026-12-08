@@ -10,11 +10,12 @@ The real names are put back into the answer on our server.
 
 import hashlib
 import json
-from datetime import date, datetime, timezone
+import sqlite3
+from datetime import date, datetime
 
 from pydantic import BaseModel
-from sqlalchemy.orm import Session
 
+from ..database import utcnow
 from ..models import PaymentsNarrative
 from ..payments.schemas import PaymentsSummary
 from ..payments.service import PaymentFilters
@@ -138,9 +139,9 @@ def build_narrative_input(
 
 
 def narrate_payments(
-    db: Session, s: PaymentsSummary, f: PaymentFilters, as_of: date, llm: ChatClient, *, refresh: bool = False
+    db: sqlite3.Connection, s: PaymentsSummary, f: PaymentFilters, as_of: date, llm: ChatClient, *, refresh: bool = False
 ) -> PaymentsNarrativeOut:
-    now = datetime.now(timezone.utc)
+    now = utcnow()
     if s.range.count == 0:
         return PaymentsNarrativeOut(narrative=EMPTY_NARRATIVE, model=None, generated_at=now, cached=False,
                                     shared_with_ai=None)
@@ -150,7 +151,8 @@ def narrate_payments(
                      sort_keys=True)
     input_hash = hashlib.sha256(key.encode()).hexdigest()
 
-    cached = db.get(PaymentsNarrative, input_hash)
+    row = db.execute("SELECT * FROM payments_narratives WHERE input_hash = ?", (input_hash,)).fetchone()
+    cached = PaymentsNarrative(**row) if row else None
     if cached and not refresh:
         return PaymentsNarrativeOut(narrative=cached.narrative, model=cached.model,
                                     generated_at=cached.generated_at, cached=True, shared_with_ai=payload)
@@ -162,10 +164,15 @@ def narrate_payments(
         ]
     )
     narrative = restore(clean_output(raw, MAX_NARRATIVE_CHARS), restore_map)
-    if cached is None:
-        cached = PaymentsNarrative(input_hash=input_hash)
-        db.add(cached)
-    cached.model, cached.narrative, cached.generated_at = llm.model, narrative, now
+    db.execute(
+        """
+        INSERT INTO payments_narratives (input_hash, model, narrative, generated_at)
+        VALUES (:input_hash, :model, :narrative, :generated_at)
+        ON CONFLICT (input_hash) DO UPDATE SET
+            model = excluded.model, narrative = excluded.narrative, generated_at = excluded.generated_at
+        """,
+        {"input_hash": input_hash, "model": llm.model, "narrative": narrative, "generated_at": now},
+    )
     db.commit()
     return PaymentsNarrativeOut(narrative=narrative, model=llm.model, generated_at=now, cached=False,
                                 shared_with_ai=payload)

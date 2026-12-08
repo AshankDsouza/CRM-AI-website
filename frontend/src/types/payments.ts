@@ -69,3 +69,37 @@ export interface PaymentsNarrative {
   cached: boolean
   shared_with_ai: Record<string, unknown> | null
 }
+
+/** One payment from an uploaded file, as the review form shows it. Every value is text. */
+export interface PaymentDraftValues {
+  account_id: string
+  claim_number: string
+  payment_date: IsoDate | ''
+  amount: string
+  reference: string
+}
+
+export interface PaymentDraft {
+  /** Line in the uploaded file. */
+  line: number
+  values: PaymentDraftValues
+  /** What was changed automatically, in plain words. */
+  fixes: string[]
+}
+
+/** Body of PUT /api/payments/{reference}. */
+export interface PaymentInput {
+  account_id: string
+  claim_number: string
+  payment_date: IsoDate
+  amount: string
+}
+
+/** A saved payment, as PUT /api/payments/{reference} returns it. */
+export interface Payment {
+  id: number
+  claim_id: number
+  payment_date: IsoDate
+  amount: number
+  reference: string
+}

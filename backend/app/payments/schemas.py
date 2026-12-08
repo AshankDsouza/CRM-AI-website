@@ -1,7 +1,17 @@
 from datetime import date
+from decimal import Decimal
 from typing import Literal
 
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
+
+
+class PaymentIn(BaseModel):
+    """Body of PUT /api/payments/{reference}: which claim the money is for, when it arrived, and how much."""
+
+    account_id: str = Field(min_length=1, max_length=32)
+    claim_number: str = Field(min_length=1, max_length=64)
+    payment_date: date
+    amount: Decimal = Field(gt=0, max_digits=12, decimal_places=2)
 
 
 class AccountOut(BaseModel):

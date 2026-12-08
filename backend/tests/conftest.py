@@ -2,12 +2,13 @@ import os
 
 os.environ["DATABASE_URL"] = "sqlite:///./test_crm.db"
 
+from contextlib import closing
 from pathlib import Path
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app.database import Base, engine
+from app.database import DB_PATH, connect, init_db
 from app.main import app
 
 DATA = Path(__file__).resolve().parents[2] / "data"
@@ -15,10 +16,12 @@ DATA = Path(__file__).resolve().parents[2] / "data"
 
 @pytest.fixture(autouse=True)
 def fresh_db():
-    Base.metadata.drop_all(bind=engine)
-    Base.metadata.create_all(bind=engine)
+    """Every test starts from a new, empty database file."""
+    Path(DB_PATH).unlink(missing_ok=True)
+    with closing(connect()) as db:
+        init_db(db)
     yield
-    Base.metadata.drop_all(bind=engine)
+    Path(DB_PATH).unlink(missing_ok=True)
 
 
 @pytest.fixture
@@ -37,14 +40,12 @@ def auth_client(client: TestClient) -> TestClient:
 def load_csv():
     """Load a sample CSV for payments / activities / accounts straight into the DB (these have no upload API)."""
     from app.claims.related_import import import_accounts_csv, import_activities_csv, import_payments_csv
-    from app.database import SessionLocal
-
     loaders = {"payments": import_payments_csv, "activities": import_activities_csv, "accounts": import_accounts_csv}
 
     def load(kind: str, text: str | None = None) -> dict:
         if text is None:
             text = (DATA / f"{kind}.csv").read_text()
-        with SessionLocal() as db:
+        with closing(connect()) as db:
             result = loaders[kind](db, text)
             db.commit()
         return result.model_dump()

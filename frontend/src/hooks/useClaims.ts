@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { listClaims } from '../api/claims.ts'
-import { ALL_STATUSES, type Claim, type StatusFilter } from '../types/claims.ts'
+import type { Claim } from '../types/claims.ts'
 import { errorMessage } from '../utils/format.ts'
 
 interface LoadedClaims {
@@ -11,19 +11,19 @@ interface LoadedClaims {
 
 export interface ClaimsList {
   claims: Claim[]
-  /** True while the current filter loads; the previous rows stay visible (dimmed) meanwhile. */
+  /** True while the claims (re)load. */
   loading: boolean
   error: string
 }
 
-/** Loads claims for a status filter. Bump `version` to refetch (e.g. after an import). */
-export function useClaims(filter: StatusFilter, version = 0): ClaimsList {
+/** Loads every claim. Bump `version` to refetch (e.g. after an import). Filtering by status happens in ClaimsTable. */
+export function useClaims(version = 0): ClaimsList {
   const [loaded, setLoaded] = useState<LoadedClaims | null>(null)
-  const key = `${filter}|${version}`
+  const key = String(version)
 
   useEffect(() => {
     let cancelled = false
-    listClaims(filter === ALL_STATUSES ? undefined : filter)
+    listClaims()
       .then((claims) => {
         if (!cancelled) setLoaded({ key, claims, error: '' })
       })
@@ -33,7 +33,7 @@ export function useClaims(filter: StatusFilter, version = 0): ClaimsList {
     return () => {
       cancelled = true
     }
-  }, [key, filter])
+  }, [key])
 
   return {
     claims: loaded?.claims ?? [],

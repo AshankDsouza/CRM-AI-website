@@ -35,7 +35,7 @@ Or run both at once with `./run_entire_app.sh` from the repo root (Ctrl+C stops 
 
 ### How to install with docker
 
-enter your own values into .env
+1.enter your own values into .env
 
 You will need to set it up something like this:
 
@@ -46,8 +46,8 @@ LLM_API_KEY=your-api-key
 LLM_TIMEOUT_SECONDS=560
 LLM_MAX_TOKENS=10000
 ```
+2. Keep your data files in /data foler 
 
-
-and then run: 
+3. and then run: 
 
 docker compose up -d --build

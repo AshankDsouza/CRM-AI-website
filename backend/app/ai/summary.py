@@ -2,13 +2,13 @@
 
 import hashlib
 import json
-from datetime import date, datetime, timezone
+import sqlite3
+from datetime import date, datetime
 
 from pydantic import BaseModel
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
-from ..models import Account, Activity, Claim, ClaimSummary, Payment
+from ..database import utcnow
+from ..models import Activity, Claim, ClaimSummary, Payment
 from .deidentify import APPEAL_WINDOW_DAYS, URGENT_DAYS, build_summary_input, restore
 from .llm import ChatClient
 from .text import clean_output
@@ -57,25 +57,27 @@ def _input_hash(model: str, payload: dict[str, object]) -> str:
 
 
 def summarize_claim(
-    db: Session, claim: Claim, llm: ChatClient, *, refresh: bool = False, today: date | None = None
+    db: sqlite3.Connection, claim: Claim, llm: ChatClient, *, refresh: bool = False, today: date | None = None
 ) -> ClaimSummaryOut:
     today = today or date.today()
-    payments = list(db.scalars(select(Payment).where(Payment.claim_id == claim.id)))
-    activities = list(db.scalars(select(Activity).where(Activity.claim_id == claim.id)))
-    account = db.get(Account, claim.account_id)
-    known_payers = [p for p in db.scalars(select(Claim.payer_name).distinct()) if p]
-    known_hospitals = list(db.scalars(select(Account.hospital_name)))
+    payments = [Payment(**r) for r in db.execute("SELECT * FROM payments WHERE claim_id = ?", (claim.id,))]
+    activities = [Activity(**r) for r in db.execute("SELECT * FROM activities WHERE claim_id = ?", (claim.id,))]
+    hospital = db.execute("SELECT hospital_name FROM accounts WHERE account_id = ?", (claim.account_id,)).fetchone()
+    # Every payer and hospital name we know, so the scrubber can remove them from free-text notes.
+    known_payers = [r[0] for r in db.execute("SELECT DISTINCT payer_name FROM claims WHERE payer_name IS NOT NULL")]
+    known_hospitals = [r[0] for r in db.execute("SELECT hospital_name FROM accounts")]
 
     data = build_summary_input(
         claim, payments, activities,
-        hospital=account.hospital_name if account else None,
+        hospital=hospital["hospital_name"] if hospital else None,
         known_payers=known_payers,
         known_hospitals=known_hospitals,
         today=today,
     )
     input_hash = _input_hash(llm.model, data.payload)
 
-    cached = db.get(ClaimSummary, claim.id)
+    row = db.execute("SELECT * FROM claim_summaries WHERE claim_id = ?", (claim.id,)).fetchone()
+    cached = ClaimSummary(**row) if row else None
     if cached and not refresh and cached.input_hash == input_hash:
         return ClaimSummaryOut(
             claim_id=claim.id, summary=cached.summary, model=cached.model,
@@ -84,11 +86,17 @@ def summarize_claim(
 
     raw = llm.complete(_messages(data.payload))  # raises LLMError; nothing is cached on failure
     summary = restore(clean_output(raw, MAX_SUMMARY_CHARS), data.restore_map)
-    now = datetime.now(timezone.utc)
-    if cached is None:
-        cached = ClaimSummary(claim_id=claim.id)
-        db.add(cached)
-    cached.input_hash, cached.model, cached.summary, cached.generated_at = input_hash, llm.model, summary, now
+    now = utcnow()
+    db.execute(
+        """
+        INSERT INTO claim_summaries (claim_id, input_hash, model, summary, generated_at)
+        VALUES (:claim_id, :input_hash, :model, :summary, :generated_at)
+        ON CONFLICT (claim_id) DO UPDATE SET
+            input_hash = excluded.input_hash, model = excluded.model,
+            summary = excluded.summary, generated_at = excluded.generated_at
+        """,
+        {"claim_id": claim.id, "input_hash": input_hash, "model": llm.model, "summary": summary, "generated_at": now},
+    )
     db.commit()
     return ClaimSummaryOut(
         claim_id=claim.id, summary=summary, model=llm.model, generated_at=now, cached=False,

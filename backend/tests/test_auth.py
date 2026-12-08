@@ -36,24 +36,26 @@ def test_me_requires_token(client):
 
 
 def test_seed_loads_sample_data_once(tmp_path, monkeypatch, capsys):
-    from sqlalchemy import func, select
+    from contextlib import closing
 
     from app import seed as seed_module
-    from app.database import SessionLocal
-    from app.models import Account, Activity, Claim, Payment, User
+    from app.database import connect
+
+    def count(db, table: str) -> int:
+        return db.execute(f"SELECT COUNT(*) FROM {table}").fetchone()[0]
 
     seed_module.seed()
-    with SessionLocal() as db:
-        counts = [db.scalar(select(func.count()).select_from(m)) for m in (User, Account, Claim, Payment, Activity)]
+    with closing(connect()) as db:
+        counts = [count(db, t) for t in ("users", "accounts", "claims", "payments", "activities")]
         assert counts == [1, 8, 63, 13, 135]
-        db.get(Claim, 1).status = "Paid"  # a change made in the app
+        db.execute("UPDATE claims SET status = 'Paid' WHERE id = 1")  # a change made in the app
         db.commit()
 
     seed_module.seed()  # e.g. a container restart
     assert capsys.readouterr().out.count("already has data") == 4
-    with SessionLocal() as db:
-        assert db.get(Claim, 1).status == "Paid"
-        assert db.scalar(select(func.count()).select_from(Activity)) == 135
+    with closing(connect()) as db:
+        assert db.execute("SELECT status FROM claims WHERE id = 1").fetchone()[0] == "Paid"
+        assert count(db, "activities") == 135
 
     monkeypatch.setenv("SEED_DATA_DIR", str(tmp_path / "missing"))
     seed_module.seed()

@@ -1,16 +1,17 @@
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .config import CORS_ORIGINS
-from .database import Base, engine
+from .database import connect, init_db
 from .routers import accounts, activities, auth, claim_summary, claims, payments
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    Base.metadata.create_all(bind=engine)
+    with closing(connect()) as db:
+        init_db(db)
     yield
 
 

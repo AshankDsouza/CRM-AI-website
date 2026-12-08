@@ -1,13 +1,14 @@
 """Recovered-money dashboard: filtering and aggregation of payments."""
 
+import sqlite3
 from collections import defaultdict
 from dataclasses import dataclass
 from datetime import date, timedelta
+from typing import Literal
 
-from sqlalchemy import select
-from sqlalchemy.orm import Session
+from ..database import utcnow
+from ..models import Payment
 
-from ..models import Account, Claim, Payment
 from .schemas import (
     HospitalOption,
     HospitalTotal,
@@ -35,30 +36,63 @@ class PaymentFilters:
         return PaymentFilters(start, end, self.account_id, self.payer)
 
 
-def query_payments(db: Session, f: PaymentFilters) -> list[PaymentRow]:
-    """Payments matching the filters, newest first."""
-    q = (
-        select(Payment, Claim, Account.hospital_name)
-        .join(Claim, Payment.claim_id == Claim.id)
-        .outerjoin(Account, Account.account_id == Claim.account_id)
-    )
-    if f.start is not None:
-        q = q.where(Payment.payment_date >= f.start)
-    if f.end is not None:
-        q = q.where(Payment.payment_date <= f.end)
-    if f.account_id:
-        q = q.where(Claim.account_id == f.account_id)
-    if f.payer:
-        q = q.where(Claim.payer_name == f.payer)
-    q = q.order_by(Payment.payment_date.desc(), Payment.id.desc())
+def normalize_reference(raw: str) -> str:
+    """The payer's payment id: " pmt-243161" -> "PMT-243161"."""
+    return "".join(raw.split()).upper()
 
+
+def upsert_payment(
+    db: sqlite3.Connection, reference: str, claim_id: int, payment_date: date, amount_cents: int
+) -> tuple[Payment, Literal["created", "updated", "unchanged"]]:
+    """Create the payment, or overwrite it if a payment with this reference exists. Does not commit."""
+    row = db.execute("SELECT * FROM payments WHERE reference = ?", (reference,)).fetchone()
+    if row is None:
+        new = db.execute(
+            """
+            INSERT INTO payments (claim_id, payment_date, amount_cents, reference, created_at)
+            VALUES (?, ?, ?, ?, ?)
+            RETURNING *
+            """,
+            (claim_id, payment_date, amount_cents, reference, utcnow()),
+        ).fetchone()
+        return Payment(**new), "created"
+    existing = Payment(**row)
+    if (existing.claim_id, existing.payment_date, existing.amount_cents) == (claim_id, payment_date, amount_cents):
+        return existing, "unchanged"
+    updated = db.execute(
+        "UPDATE payments SET claim_id = ?, payment_date = ?, amount_cents = ? WHERE id = ? RETURNING *",
+        (claim_id, payment_date, amount_cents, existing.id),
+    ).fetchone()
+    return Payment(**updated), "updated"
+
+
+# A filter left as NULL matches everything: "(:start IS NULL OR ...)".
+QUERY_PAYMENTS = """
+SELECT
+    p.id, p.payment_date, p.amount_cents, p.reference,
+    c.id AS claim_id, c.claim_number, c.account_id, c.payer_name,
+    a.hospital_name
+FROM payments AS p
+JOIN claims AS c ON c.id = p.claim_id
+LEFT JOIN accounts AS a ON a.account_id = c.account_id
+WHERE (:start IS NULL OR p.payment_date >= :start)
+  AND (:end IS NULL OR p.payment_date <= :end)
+  AND (:account_id IS NULL OR c.account_id = :account_id)
+  AND (:payer IS NULL OR c.payer_name = :payer)
+ORDER BY p.payment_date DESC, p.id DESC
+"""
+
+
+def query_payments(db: sqlite3.Connection, f: PaymentFilters) -> list[PaymentRow]:
+    """Payments matching the filters, newest first."""
+    rows = db.execute(QUERY_PAYMENTS, {"start": f.start, "end": f.end, "account_id": f.account_id, "payer": f.payer})
     return [
         PaymentRow(
-            id=p.id, payment_date=p.payment_date, amount=p.amount_cents / 100, reference=p.reference,
-            claim_id=c.id, claim_number=c.claim_number, account_id=c.account_id,
-            hospital_name=hospital_name, payer_name=c.payer_name,
+            id=r["id"], payment_date=r["payment_date"], amount=r["amount_cents"] / 100, reference=r["reference"],
+            claim_id=r["claim_id"], claim_number=r["claim_number"], account_id=r["account_id"],
+            hospital_name=r["hospital_name"], payer_name=r["payer_name"],
         )
-        for p, c, hospital_name in db.execute(q).all()
+        for r in rows
     ]
 
 
@@ -102,7 +136,7 @@ def _buckets(rows: list[PaymentRow], start: date, end: date) -> tuple[str, list[
     ]
 
 
-def summarize(db: Session, f: PaymentFilters, as_of: date) -> PaymentsSummary:
+def summarize(db: sqlite3.Connection, f: PaymentFilters, as_of: date) -> PaymentsSummary:
     rows = query_payments(db, f)
     total, count = _total(rows)
 
@@ -151,10 +185,10 @@ def summarize(db: Session, f: PaymentFilters, as_of: date) -> PaymentsSummary:
     )
 
 
-def filter_options(db: Session) -> PaymentFilterOptions:
+def filter_options(db: sqlite3.Connection) -> PaymentFilterOptions:
     """Hospitals = known accounts plus any account ids seen on claims; payers = distinct claim payers."""
-    names = {a.account_id: a.hospital_name for a in db.scalars(select(Account))}
-    claim_accounts = set(db.scalars(select(Claim.account_id).distinct()))
+    names = {r["account_id"]: r["hospital_name"] for r in db.execute("SELECT account_id, hospital_name FROM accounts")}
+    claim_accounts = {r[0] for r in db.execute("SELECT DISTINCT account_id FROM claims")}
     hospitals = [HospitalOption(account_id=a, hospital_name=names.get(a)) for a in sorted(names.keys() | claim_accounts)]
-    payers = sorted(p for p in db.scalars(select(Claim.payer_name).distinct()) if p)
+    payers = sorted(r[0] for r in db.execute("SELECT DISTINCT payer_name FROM claims WHERE payer_name IS NOT NULL"))
     return PaymentFilterOptions(hospitals=hospitals, payers=payers)

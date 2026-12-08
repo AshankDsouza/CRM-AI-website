@@ -121,7 +121,7 @@ Tests: `.venv/bin/pip install pytest httpx && .venv/bin/python -m pytest`
 |--------|------|--------------|
 | PUT | `/api/claims/{account_id}/{claim_number}` | Create or update one claim (JSON body). `201` created, `200` updated. |
 | PUT | `/api/claims/import` | Upload a CSV (`multipart/form-data`, field `file`, max 5 MB). Each row is created or updated. |
-| GET | `/api/claims` | List claims, oldest `denial_date` first. Filter with `?status=New` (repeatable). |
+| GET | `/api/claims` | List all claims: oldest `denial_received_date` first (fewest days left to appeal), then most `outstanding` (expected minus payments received). Status filtering happens in the UI. |
 | GET | `/api/claims/{id}` | One claim. |
 | PATCH | `/api/claims/{id}/status` | Change a claim's status: `{ "status": "Appealed" }`. |
 | GET | `/api/claims/{id}/payments` | Payments for the claim, most recent first. |

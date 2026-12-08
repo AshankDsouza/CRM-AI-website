@@ -1,9 +1,8 @@
+import sqlite3
+
 from fastapi import APIRouter, Depends
-from sqlalchemy import select
-from sqlalchemy.orm import Session
 
 from ..database import get_db
-from ..models import Account
 from ..payments.schemas import AccountOut
 from ..security import get_current_user
 
@@ -11,7 +10,6 @@ router = APIRouter(prefix="/api/accounts", tags=["accounts"], dependencies=[Depe
 
 
 @router.get("", response_model=list[AccountOut])
-def list_accounts(db: Session = Depends(get_db)):
-    return [AccountOut(account_id=a.account_id, hospital_name=a.hospital_name, city=a.city, state=a.state)
-            for a in db.scalars(select(Account).order_by(Account.account_id))]
-
+def list_accounts(db: sqlite3.Connection = Depends(get_db)):
+    rows = db.execute("SELECT account_id, hospital_name, city, state FROM accounts ORDER BY account_id")
+    return [AccountOut(**row) for row in rows]
