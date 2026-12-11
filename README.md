@@ -1,4 +1,8 @@
 This files only contains instructions on how to run the application. The other types of documentation is in documentation.md. 
+### How to login
+URL: http://localhost:8080/login
+Username: alice.white@crm.com
+Pswd: test@123
 
 ### How to install without docker
 
