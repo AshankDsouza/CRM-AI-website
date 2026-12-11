@@ -5,10 +5,10 @@ from fastapi import APIRouter, Depends, HTTPException, Query, Response, status
 
 from ..ai.llm import ChatClient, LLMError, get_chat_client
 from ..ai.narrative import PaymentsNarrativeOut, narrate_payments
-from ..database import get_db
+from ..database import get_db, utcnow
 from ..claims.normalize import normalize_account_id, normalize_claim_number
-from ..claims.schemas import PaymentOut
-from ..claims.service import payment_out, to_cents
+from ..claims.schemas import ClaimStatus, PaymentOut
+from ..claims.service import paid_cents, payment_out, to_cents
 from ..payments.schemas import PaymentFilterOptions, PaymentIn, PaymentRow, PaymentsSummary
 from ..payments.service import (
     PaymentFilters,
@@ -101,17 +101,35 @@ def put_payment(
 ):
     """Record one payment, identified by the payer's reference. 201 if created, 200 if updated or unchanged.
     400 if the body breaks a validation rule (see app/validation.py). The payment must be for a claim that
-    is already in the system."""
+    is already in the system.
+
+    409 if the claim is already Paid: it takes no further payments of any kind. When this payment brings the claim's total
+    received up to its expected amount (outstanding <= 0), the claim's status becomes Paid."""
     ref = normalize_reference(reference)
     if not ref:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "reference is required")
     acct, number = normalize_account_id(data.account_id), normalize_claim_number(data.claim_number)
     claim = db.execute(
-        "SELECT id FROM claims WHERE account_id = ? AND claim_number = ?", (acct, number)
+        "SELECT id, status, expected_amount_cents FROM claims WHERE account_id = ? AND claim_number = ?",
+        (acct, number),
     ).fetchone()
     if claim is None:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, f"No claim {acct}/{number} exists; import the claim first")
-    payment, outcome = upsert_payment(db, ref, claim["id"], data.payment_date, to_cents(data.amount))
+    amount_cents = to_cents(data.amount)
+
+    if claim["status"] == ClaimStatus.PAID.value:
+        raise HTTPException(
+            status.HTTP_409_CONFLICT,
+            f"Claim {acct}/{number} is already Paid and takes no further payments; "
+            "change its status first if this payment is genuine",
+        )
+
+    payment, outcome = upsert_payment(db, ref, claim["id"], data.payment_date, amount_cents)
+    if claim["status"] != ClaimStatus.PAID.value and paid_cents(db, claim["id"]) >= claim["expected_amount_cents"]:
+        db.execute(
+            "UPDATE claims SET status = ?, updated_at = ? WHERE id = ?",
+            (ClaimStatus.PAID.value, utcnow(), claim["id"]),
+        )
     db.commit()
     response.status_code = status.HTTP_201_CREATED if outcome == "created" else status.HTTP_200_OK
     return payment_out(payment)

@@ -111,3 +111,49 @@ def test_resent_claim_updates_in_place_without_losing_its_history(auth_client, l
     assert datetime.fromisoformat(claim["created_at"]) == datetime(2026, 9, 6, 10, 0)
     assert [p["amount"] for p in auth_client.get(f"/api/claims/{claim['id']}/payments").json()] == [10.0]
     assert [a["note"] for a in auth_client.get(f"/api/claims/{claim['id']}/activities").json()] == ["Appeal drafted"]
+
+
+# --- payments close out a claim ------------------------------------------------------------
+
+def put_payment(client: TestClient, reference: str, amount: str, claim_number: str = "1234567"):
+    return client.put(f"/api/payments/{reference}", json={
+        "account_id": "H01", "claim_number": claim_number, "payment_date": "2026-11-20", "amount": amount,
+    })
+
+
+def test_claim_becomes_paid_when_payments_cover_the_expected_amount(auth_client):
+    upload_claims(auth_client, HEADER + ROW)  # expected 50.00, status New
+
+    assert put_payment(auth_client, "PMT-1", "30.00").status_code == 201
+    claim = only_claim(auth_client)
+    assert (claim["status"], claim["outstanding"]) == ("New", 20.0)  # partly paid: status untouched
+
+    assert put_payment(auth_client, "PMT-2", "20.00").status_code == 201
+    claim = only_claim(auth_client)
+    assert (claim["status"], claim["outstanding"]) == ("Paid", 0.0)
+
+
+def test_overpayment_also_marks_the_claim_paid(auth_client):
+    upload_claims(auth_client, HEADER + ROW)
+    assert put_payment(auth_client, "PMT-1", "75.00").status_code == 201
+    claim = only_claim(auth_client)
+    assert (claim["status"], claim["outstanding"]) == ("Paid", -25.0)
+
+
+def test_paid_claim_rejects_further_payments(auth_client):
+    upload_claims(auth_client, HEADER + ROW.replace(",New,", ",Paid,"))
+
+    r = put_payment(auth_client, "PMT-1", "10.00")
+    assert r.status_code == 409, r.text
+    assert "already Paid" in r.json()["detail"]
+    assert auth_client.get("/api/payments").json() == []  # nothing recorded
+
+
+def test_claim_paid_off_by_a_payment_rejects_every_later_payment(auth_client):
+    upload_claims(auth_client, HEADER + ROW)
+    assert put_payment(auth_client, "PMT-1", "50.00").status_code == 201  # claim is now Paid
+
+    assert put_payment(auth_client, "PMT-1", "50.00").status_code == 409  # identical resend
+    assert put_payment(auth_client, "PMT-1", "60.00").status_code == 409  # edit
+    assert put_payment(auth_client, "PMT-2", "5.00").status_code == 409   # new payment
+    assert [p["amount"] for p in auth_client.get("/api/payments").json()] == [50.0]
