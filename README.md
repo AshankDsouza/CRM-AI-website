@@ -4,6 +4,10 @@ URL: http://localhost:8080/login
 Username: alice.white@crm.com
 Pswd: test@123
 
+### How to test with alternate data
+1. Navigate to /claims page and click upload and upload with the new data file. 
+2. Navigate to the /payments page and click upload and upload with the new data file.
+
 ### How to install without docker
 
 ## Frontend
