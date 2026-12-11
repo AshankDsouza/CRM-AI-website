@@ -1,6 +1,22 @@
 export const CLAIM_STATUSES = ['New', 'In Review', 'Appealed', 'Paid', 'Denied - Final'] as const
 export type ClaimStatus = (typeof CLAIM_STATUSES)[number]
 
+/**
+ * Statuses an analyst may pick for a claim currently in `current` (the current status comes first).
+ * Matches the API's rules: Paid is never set by hand (payments do that), a Denied - Final claim can only be
+ * reopened to New, and New can only be reached that way.
+ */
+export function selectableStatuses(current: ClaimStatus): ClaimStatus[] {
+  if (current === 'Denied - Final') return ['Denied - Final', 'New']
+  const targets: ClaimStatus[] = ['In Review', 'Appealed', 'Denied - Final']
+  return targets.includes(current) ? targets : [current, ...targets]
+}
+
+/** Moving to New from Denied - Final reopens the claim and needs a reason. */
+export function isReopening(from: ClaimStatus, to: ClaimStatus): boolean {
+  return from === 'Denied - Final' && to === 'New'
+}
+
 /** ISO date string, YYYY-MM-DD */
 export type IsoDate = string
 /** ISO datetime string */
@@ -24,6 +40,8 @@ export interface Claim {
   next_follow_up: IsoDate | null
   created_at: IsoDateTime
   updated_at: IsoDateTime
+  /** Why the claim was last moved from Denied - Final back to New */
+  reopen_reason: string | null
 }
 
 /** One claim from an uploaded file, as the review form shows it. Every value is text. */

@@ -41,6 +41,7 @@ def to_out(c: Claim, paid: int) -> ClaimOut:
         next_follow_up=c.next_follow_up,
         created_at=c.created_at,
         updated_at=c.updated_at,
+        reopen_reason=c.reopen_reason,
     )
 
 

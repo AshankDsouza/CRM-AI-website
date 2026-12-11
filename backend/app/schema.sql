@@ -37,6 +37,7 @@ CREATE TABLE IF NOT EXISTS claims (
     next_follow_up        DATE,
     created_at            DATETIME NOT NULL,
     updated_at            DATETIME NOT NULL,
+    reopen_reason         TEXT,  -- why an analyst moved the claim from Denied - Final back to New
     CONSTRAINT uq_claim_account_number UNIQUE (account_id, claim_number)
 );
 CREATE INDEX IF NOT EXISTS ix_claims_account_id ON claims (account_id);

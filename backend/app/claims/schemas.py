@@ -86,6 +86,7 @@ class ClaimOut(BaseModel):
     next_follow_up: date | None
     created_at: datetime
     updated_at: datetime
+    reopen_reason: str | None = Field(description="Why the claim was last moved from Denied - Final back to New")
 
 
 class ImportIssue(BaseModel):
@@ -105,8 +106,14 @@ class ImportResult(BaseModel):
     issues: list[ImportIssue]
 
 
+REOPEN_REASON_MAX = 1000
+
+
 class ClaimStatusUpdate(BaseModel):
+    """Body of PATCH /api/claims/{id}/status. `reopen_reason` is required when moving Denied - Final -> New."""
+
     status: ClaimStatus
+    reopen_reason: str | None = Field(default=None, max_length=REOPEN_REASON_MAX)
 
     @field_validator("status", mode="before")
     @classmethod

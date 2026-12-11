@@ -9,6 +9,7 @@ from ..claims.schemas import (
     ActivityOut,
     ClaimIn,
     ClaimOut,
+    ClaimStatus,
     ClaimStatusUpdate,
     ImportResult,
     PaymentOut,
@@ -110,17 +111,48 @@ def get_claim(claim_id: int, db: sqlite3.Connection = Depends(get_db)):
     return to_out(claim, paid_cents(db, claim.id))
 
 
+def _status_change_error(current: str, wanted: ClaimStatus) -> str | None:
+    """Why an analyst may not move a claim from `current` to `wanted`, or None if they may.
+
+    - Paid is never set by hand: a claim becomes Paid only when its payments cover the expected amount.
+    - A Denied - Final claim can only be reopened, i.e. moved to New (with a reason)...
+    - ...and New can only be reached that way.
+    Hospital resends (PUT /api/claims/{account_id}/{claim_number}) overwrite the claim and skip these rules.
+    """
+    if wanted == ClaimStatus.PAID:
+        return "A claim cannot be set to Paid by hand; it becomes Paid when its payments cover the expected amount"
+    if current == ClaimStatus.DENIED_FINAL.value and wanted != ClaimStatus.NEW:
+        return "A Denied - Final claim can only be reopened by moving it to New"
+    if wanted == ClaimStatus.NEW and current != ClaimStatus.DENIED_FINAL.value:
+        return "Only a Denied - Final claim can be moved to New"
+    return None
+
+
 @router.patch("/{claim_id}/status", response_model=ClaimOut)
 def update_claim_status(claim_id: int, data: ClaimStatusUpdate, db: sqlite3.Connection = Depends(get_db)):
+    """Change a claim's status by hand. 400 if the change is not allowed (see _status_change_error), or if a
+    Denied - Final -> New reopening has no reopen_reason. The reason is saved on the claim."""
     claim = _get_claim_or_404(db, claim_id)
-    if claim.status != data.status.value:
+    if claim.status == data.status.value and data.status != ClaimStatus.PAID:  # nothing to change
+        return to_out(claim, paid_cents(db, claim.id))
+    if error := _status_change_error(claim.status, data.status):
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, error)
+
+    if data.status == ClaimStatus.NEW:  # reopening a Denied - Final claim
+        reason = " ".join((data.reopen_reason or "").split())
+        if not reason:
+            raise HTTPException(status.HTTP_400_BAD_REQUEST, "reopen_reason is required to reopen a Denied - Final claim")
+        row = db.execute(
+            "UPDATE claims SET status = ?, reopen_reason = ?, updated_at = ? WHERE id = ? RETURNING *",
+            (data.status.value, reason, utcnow(), claim_id),
+        ).fetchone()
+    else:
         row = db.execute(
             "UPDATE claims SET status = ?, updated_at = ? WHERE id = ? RETURNING *",
             (data.status.value, utcnow(), claim_id),
         ).fetchone()
-        db.commit()
-        claim = Claim(**row)
-    return to_out(claim, paid_cents(db, claim.id))
+    db.commit()
+    return to_out(Claim(**row), paid_cents(db, claim_id))
 
 
 @router.get("/{claim_id}/payments", response_model=list[PaymentOut])

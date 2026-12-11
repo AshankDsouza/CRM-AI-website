@@ -39,6 +39,84 @@ def test_update_status(loaded):
     assert loaded.patch(f"/api/claims/{cid}/status", json={"status": "Lost"}).status_code == 422
 
 
+
+# --- status rules: no hand-set Paid, Denied - Final only reopens to New (with a reason) ------------
+
+CLAIMS_HEADER = (
+    "account_id,claim_number,patient_ref,payer_name,date_of_service,billed_amount,expected_amount,"
+    "denial_date,denial_received_date,denial_reason,status,next_follow_up,created_at\n"
+)
+
+
+def one_claim(client, status: str) -> int:
+    """Upload a single claim with this status and return its id."""
+    row = f"H01,1234567,PT-1,Acme Health,2026-07-01,100.00,50.00,2026-08-01,2026-08-05,Coding mismatch,{status},2026-12-01,\n"
+    assert upload(client, "/api/claims/import", CLAIMS_HEADER + row).status_code == 200
+    return claim_id(client, "H01", "1234567")
+
+
+def set_status(client, cid: int, status: str, reopen_reason: str | None = None):
+    body = {"status": status} if reopen_reason is None else {"status": status, "reopen_reason": reopen_reason}
+    return client.patch(f"/api/claims/{cid}/status", json=body)
+
+
+@pytest.mark.parametrize("current", ["New", "In Review", "Appealed", "Denied - Final", "Paid"])
+def test_status_cannot_be_set_to_paid_by_hand(auth_client, current):
+    cid = one_claim(auth_client, current)
+    r = set_status(auth_client, cid, "Paid")
+    assert r.status_code == 400, r.text
+    assert "cannot be set to Paid" in r.json()["detail"]
+    assert auth_client.get(f"/api/claims/{cid}").json()["status"] == current
+
+
+@pytest.mark.parametrize("wanted", ["In Review", "Appealed"])
+def test_denied_claim_can_only_move_to_new(auth_client, wanted):
+    cid = one_claim(auth_client, "Denied - Final")
+    r = set_status(auth_client, cid, wanted)
+    assert r.status_code == 400, r.text
+    assert auth_client.get(f"/api/claims/{cid}").json()["status"] == "Denied - Final"
+
+
+@pytest.mark.parametrize("current", ["In Review", "Appealed", "Paid"])
+def test_only_denied_claims_can_move_to_new(auth_client, current):
+    cid = one_claim(auth_client, current)
+    r = set_status(auth_client, cid, "New", reopen_reason="Payer asked us to resubmit")
+    assert r.status_code == 400, r.text
+    assert auth_client.get(f"/api/claims/{cid}").json()["status"] == current
+
+
+@pytest.mark.parametrize("reason", [None, "", "   \n  "])
+def test_reopening_needs_a_reason(auth_client, reason):
+    cid = one_claim(auth_client, "Denied - Final")
+    r = set_status(auth_client, cid, "New", reopen_reason=reason)
+    assert r.status_code == 400, r.text
+    assert "reopen_reason" in r.json()["detail"]
+    claim = auth_client.get(f"/api/claims/{cid}").json()
+    assert (claim["status"], claim["reopen_reason"]) == ("Denied - Final", None)
+
+
+def test_reopening_a_denied_claim_saves_the_reason(auth_client):
+    cid = one_claim(auth_client, "Denied - Final")
+    assert auth_client.get(f"/api/claims/{cid}").json()["reopen_reason"] is None
+
+    r = set_status(auth_client, cid, "New", reopen_reason="  New medical records   from the hospital ")
+    assert r.status_code == 200, r.text
+    assert (r.json()["status"], r.json()["reopen_reason"]) == ("New", "New medical records from the hospital")
+    assert auth_client.get(f"/api/claims/{cid}").json()["reopen_reason"] == "New medical records from the hospital"
+
+    # Later status changes keep the reason; the open claim can carry on as usual.
+    assert set_status(auth_client, cid, "In Review").status_code == 200
+    assert auth_client.get(f"/api/claims/{cid}").json()["reopen_reason"] == "New medical records from the hospital"
+
+
+def test_hospital_resend_overwrites_status_without_these_rules(auth_client):
+    cid = one_claim(auth_client, "Denied - Final")
+    assert one_claim(auth_client, "New") == cid  # resend: Denied - Final -> New, no reason needed
+    assert auth_client.get(f"/api/claims/{cid}").json()["status"] == "New"
+    assert one_claim(auth_client, "Paid") == cid  # resend: -> Paid
+    assert auth_client.get(f"/api/claims/{cid}").json()["status"] == "Paid"
+
+
 # --- payments -----------------------------------------------------------------------------
 
 def test_import_sample_payments(loaded, load_csv):

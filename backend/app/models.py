@@ -42,6 +42,7 @@ class Claim:
     next_follow_up: date | None
     created_at: datetime
     updated_at: datetime
+    reopen_reason: str | None = None
 
 
 @dataclass

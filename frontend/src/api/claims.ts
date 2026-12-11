@@ -24,8 +24,10 @@ export function getClaim(claimId: number): Promise<Claim> {
   return api<Claim>(`/claims/${claimId}`)
 }
 
-export function updateClaimStatus(claimId: number, status: ClaimStatus): Promise<Claim> {
-  return api<Claim>(`/claims/${claimId}/status`, { method: 'PATCH', body: { status } })
+/** `reopenReason` is required when moving a Denied - Final claim to New. */
+export function updateClaimStatus(claimId: number, status: ClaimStatus, reopenReason?: string): Promise<Claim> {
+  const body = reopenReason === undefined ? { status } : { status, reopen_reason: reopenReason }
+  return api<Claim>(`/claims/${claimId}/status`, { method: 'PATCH', body })
 }
 
 export function listClaimPayments(claimId: number): Promise<Payment[]> {
