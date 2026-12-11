@@ -16,10 +16,11 @@ type SummaryState =
   | { claimId: number; kind: 'error'; message: string }
 
 const SHARED_NOTE =
-  'Only this de-identified data was sent: no patient, claim number, hospital, analyst names, payment ' +
-  'references or calendar dates. Placeholders such as [PAYER] are filled back in on our server.'
+  'Only this de-identified data was sent: no patient, claim number, hospital, payment references or calendar ' +
+  'dates, and no free text (no denial reason or activity notes, just how many activities there are). ' +
+  '[PAYER] is filled back in on our server.'
 
-/** AI-written summary of the claim. The server sends the model only de-identified data. */
+/** AI-written summary of the claim. The server sends the model only de-identified, structured data (no free text). */
 export default function AiSummary({ claimId, dataVersion }: AiSummaryProps) {
   const [state, setState] = useState<SummaryState | null>(null)
   // Load once on open. Later data changes show a "regenerate" hint instead of silently calling the model again.
@@ -67,7 +68,7 @@ export default function AiSummary({ claimId, dataVersion }: AiSummaryProps) {
   return (
     <AiCard
       title="AI summary"
-      subtitle="Written from this claim's details, payments and activity log. Check before acting."
+      subtitle="Written from this claim's status, amounts, deadline and payments. Notes are not shared with the AI. Check before acting."
       state={cardState}
       onRegenerate={() => void regenerate()}
       sharedNote={SHARED_NOTE}

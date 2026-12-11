@@ -71,6 +71,8 @@ When working in a company, I would reach out to the Product Manager, Analyststs 
 
 I have made sure that none of the claims data or accounts data or payments data is sent to the LLM. All of the LLM calls have IDs, names and details retracted. 
 
+Also, to prevent prompt injection we don't have "denial_reason" or notes as part of the prompt send to the LLM. This is for security reasons. 
+
 ## 9. Keeping the ClaimsTable component simple
 I decided to keep the ClaimsTable component as a Presentation component and the home page as the container component within the Presentational vs Container component design pattern. This was done to keep the ClaimsTable uncluttered and maintain separation of concerns. The home page handles the filtering and logic, while the ClaimsTable just displays the data it is given. This component is also used on the Claims page, so it is important to keep it simple and reusable.
 

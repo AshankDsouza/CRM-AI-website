@@ -46,18 +46,16 @@ If `LLM_BASE_URL` or `LLM_MODEL` is unset, the card shows "AI features are not c
 
 **Privacy.** The model never receives anything that identifies the claim or patient (`backend/app/ai/deidentify.py`):
 
+- sent: structured fields only: status, amounts rounded to whole dollars, "N days ago" instead of dates,
+  the appeal deadline, each payment's amount and age, and the **number** of logged activities
 - not sent: account id, hospital, claim number, patient ref, payment references, analyst names, calendar dates
-- the payer becomes `[PAYER]` and analysts become `Analyst 1`, `Analyst 2`, ...; dates become "N days ago";
-  amounts are rounded to whole dollars
-- activity notes are scrubbed: ids (`PT-…`, `MBR-…`, long numbers), dates, phone numbers, emails, URLs, SSNs,
-  known payer / hospital / analyst names, and names after words like "rep", "spoke with" or "Dr." are replaced
-  with placeholders. This is rule-based, so an unusual name in free text can still get through.
-- placeholders are swapped back for the real names on our server, after the model replies
+- the payer becomes `[PAYER]`, which is swapped back for the real name on our server after the model replies
 - the card's "What was shared with the AI" panel shows the exact data sent
 
-**Untrusted notes.** Notes are treated as data, not instructions: the prompt tells the model never to follow
-instructions inside notes and to trust the claim status and payments over them. The model has no tools and
-can't change anything; its answer is only displayed, as plain text.
+**No free text, so no prompt injection.** Activity notes and the denial reason are never sent: they are typed by
+people or copied from hospital files, so they could contain identifying details or instructions aimed at the
+model. The model sees only how many activities exist. It also has no tools and can't change anything; its answer
+is only displayed, as plain text.
 
 Summaries are cached per claim and regenerated when the claim's data changes (or with **Regenerate**).
 
