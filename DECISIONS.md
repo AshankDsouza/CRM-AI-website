@@ -54,21 +54,27 @@ In the claims table on the Claims page, if some claims' time has expired, do we:
 
 For now, the analysts' work queue is what is displayed on the home page. Otherwise, they have to look through the claims on the Claims page.
 
-## 6. What I would do with more time
+## 6. Claim resends from hospital 
+
+Currently, I have decided to completely trust the hospitals resend claim and to overwrite the old version and so even if the claim was in 'Denied' status, it will be overwritten to the new status with no need to enter reopen reason. This is the only way a claim's status can be changed from 'Denied' to 'New' without entering a reason.
+
+When working in a company, I would reach out to the Product Manager, Analyststs or whoever knows these details and find out if this is the correct way or not. 
+
+## 7. What I would do with more time
 
 - **Expiry alerts:** an alert system that emails the relevant managers when a claim has only 15 days left before expiring. It would run as a cron job on the server that hosts this CRM.
 - **IN PROGRESS flag:** flag a claim as taken when an analyts starts working on it, maybe have a separate status for this. This way, another analysts does not pick this up and at best waste time and at worst overwrite or undo the work of the first analyst.
 - **Analytics page:** graphs and data visualizations of claims and payments, such as which payers pay consistently and how our payments have fluctuated over time.
 - **Audit:** I would add an audit trail of the claims CRM application and everything that changes the state of a claim will be audited as per HIPAA policy. 
 
-## 7. Data protection
+## 8. Data protection
 
 I have made sure that none of the claims data or accounts data or payments data is sent to the LLM. All of the LLM calls have IDs, names and details retracted. 
 
-## 8. Keeping the ClaimsTable component simple
+## 9. Keeping the ClaimsTable component simple
 I decided to keep the ClaimsTable component as a Presentation component and the home page as the container component within the Presentational vs Container component design pattern. This was done to keep the ClaimsTable uncluttered and maintain separation of concerns. The home page handles the filtering and logic, while the ClaimsTable just displays the data it is given. This component is also used on the Claims page, so it is important to keep it simple and reusable.
 
-## 9. Decided to use plain SQL instead of an ORM
+## 10. Decided to use plain SQL instead of an ORM
 
 This is done to help in readability and understanding of the code. 
 
