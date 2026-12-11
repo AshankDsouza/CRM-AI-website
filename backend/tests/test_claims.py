@@ -176,6 +176,16 @@ def test_same_deadline_ties_broken_by_most_money_still_owed(auth_client, load_cs
     assert auth_client.get(f"/api/claims/{claims[1]['id']}").json()["outstanding"] == 100.0
 
 
+def test_deadline_beats_money_owed(auth_client):
+    """A sooner deadline comes first even when a later-deadline claim is owed far more."""
+    soon_small = ROW.replace("1234567", "1111111").replace(",50.00,", ",10.00,")  # received 08-05, $10 owed
+    later_big = (ROW.replace("1234567", "2222222").replace(",50.00,", ",9000.00,")
+                 .replace("2026-08-01,2026-08-05", "2026-08-01,2026-08-20"))       # received 08-20, $9000 owed
+    upload(auth_client, HEADER + later_big + soon_small)
+    claims = auth_client.get("/api/claims").json()
+    assert [(c["claim_number"], c["outstanding"]) for c in claims] == [("1111111", 10.0), ("2222222", 9000.0)]
+
+
 def test_claims_without_denial_date_sort_last(auth_client):
     upload(auth_client, HEADER + ROW.replace("2026-08-01,2026-08-05", ",")  # no denial dates
            + ROW.replace("1234567", "2222222").replace("2026-08-01", "2026-07-15"))
