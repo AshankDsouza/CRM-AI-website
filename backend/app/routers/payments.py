@@ -19,6 +19,7 @@ from ..payments.service import (
     upsert_payment,
 )
 from ..security import get_current_user
+from ..validation import json_body_docs, valid_payment
 
 router = APIRouter(prefix="/api/payments", tags=["payments"], dependencies=[Depends(get_current_user)])
 
@@ -91,10 +92,16 @@ def payments_filter_options(db: sqlite3.Connection = Depends(get_db)):
 
 
 
-@router.put("/{reference}", response_model=PaymentOut)
-def put_payment(reference: str, data: PaymentIn, response: Response, db: sqlite3.Connection = Depends(get_db)):
+@router.put("/{reference}", response_model=PaymentOut, openapi_extra=json_body_docs(PaymentIn))
+def put_payment(
+    reference: str,
+    response: Response,
+    data: PaymentIn = Depends(valid_payment),
+    db: sqlite3.Connection = Depends(get_db),
+):
     """Record one payment, identified by the payer's reference. 201 if created, 200 if updated or unchanged.
-    The payment must be for a claim that is already in the system."""
+    400 if the body breaks a validation rule (see app/validation.py). The payment must be for a claim that
+    is already in the system."""
     ref = normalize_reference(reference)
     if not ref:
         raise HTTPException(status.HTTP_422_UNPROCESSABLE_CONTENT, "reference is required")

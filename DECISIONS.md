@@ -59,6 +59,7 @@ For now, the analysts' work queue is what is displayed on the home page. Otherwi
 - **Expiry alerts:** an alert system that emails the relevant managers when a claim has only 15 days left before expiring. It would run as a cron job on the server that hosts this CRM.
 - **IN PROGRESS flag:** flag a claim as taken when an analyts starts working on it, maybe have a separate status for this. This way, another analysts does not pick this up and at best waste time and at worst overwrite or undo the work of the first analyst.
 - **Analytics page:** graphs and data visualizations of claims and payments, such as which payers pay consistently and how our payments have fluctuated over time.
+- **Audit:** I would add an audit trail of the claims CRM application and everything that changes the state of a claim will be audited as per HIPAA policy. 
 
 ## 7. Data protection
 
